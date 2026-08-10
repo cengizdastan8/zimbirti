@@ -52,6 +52,12 @@ type CaptureMethod = "manual" | "paste" | "share" | "notification";
 
 type MessageStatus = "new" | "follow_up" | "replied" | "closed";
 
+type CommandState = "now" | "action" | "waiting" | "later" | "fyi";
+
+type DigestMode = "smart" | "hourly" | "off";
+
+type InterruptBudget = "tight" | "normal" | "open";
+
 type Priority = "low" | "medium" | "high";
 
 type PermissionExperimentVariant = "direct" | "primed";
@@ -75,6 +81,8 @@ type InboxMessage = {
   captureMethod: CaptureMethod;
 
   status: MessageStatus;
+
+  commandState?: CommandState;
 
   priority: Priority;
 
@@ -263,6 +271,12 @@ const TRIAL_STARTED_KEY = "tekpanel:trialStartedAt";
 const PERMISSION_EXPERIMENT_VARIANT_KEY = "tekpanel:permissionExperimentVariant";
 
 const PERMISSION_EXPERIMENT_EVENTS_KEY = "tekpanel:permissionExperimentEvents";
+
+const COMMAND_STATE_FILTER_KEY = "tekpanel:commandStateFilter";
+
+const DIGEST_MODE_KEY = "tekpanel:digestMode";
+
+const INTERRUPT_BUDGET_KEY = "tekpanel:interruptBudget";
 
 const TRIAL_DAYS = 3;
 
@@ -894,6 +908,21 @@ const toStatus = (value: unknown): MessageStatus =>
 
     : "new";
 
+const toCommandState = (value: unknown): CommandState | null =>
+  ["now", "action", "waiting", "later", "fyi"].includes(String(value))
+    ? (value as CommandState)
+    : null;
+
+const toDigestMode = (value: unknown): DigestMode =>
+  ["smart", "hourly", "off"].includes(String(value))
+    ? (value as DigestMode)
+    : "smart";
+
+const toInterruptBudget = (value: unknown): InterruptBudget =>
+  ["tight", "normal", "open"].includes(String(value))
+    ? (value as InterruptBudget)
+    : "normal";
+
 
 
 const toPriority = (value: unknown): Priority =>
@@ -996,6 +1025,8 @@ const normalizeStoredMessage = (value: unknown): InboxMessage | null => {
 
     status: toStatus(item.status),
 
+    commandState: toCommandState(item.commandState) ?? undefined,
+
     priority: toPriority(item.priority),
 
     assignee: String(item.assignee ?? "Atanmamis"),
@@ -1059,6 +1090,8 @@ const fromNativeMessage = (message: NativeCapturedMessage): InboxMessage | null 
     captureMethod: toCaptureMethod(message.captureMethod),
 
     status: "new",
+
+    commandState: undefined,
 
     priority: "medium",
 
@@ -1287,6 +1320,81 @@ const priorityLabels: Record<Priority, string> = {
   high: "Acil",
 };
 
+const commandStateLabels: Record<CommandState, string> = {
+  now: "Simdi",
+  action: "Aksiyon",
+  waiting: "Yanit",
+  later: "Sonra",
+  fyi: "FYI",
+};
+
+const commandStateLongLabels: Record<CommandState, string> = {
+  now: "Simdi bak",
+  action: "Aksiyon gerekli",
+  waiting: "Yanit bekliyor",
+  later: "Sonra",
+  fyi: "Bilgi / FYI",
+};
+
+const digestModeLabels: Record<DigestMode, string> = {
+  smart: "Akilli",
+  hourly: "Saatlik",
+  off: "Kapali",
+};
+
+const interruptBudgetLabels: Record<InterruptBudget, string> = {
+  tight: "3/saat",
+  normal: "6/saat",
+  open: "Limitsiz",
+};
+
+const commandStateOptions: Array<CommandState | "all"> = [
+  "all",
+  "now",
+  "action",
+  "waiting",
+  "later",
+  "fyi",
+];
+
+const localSignalFor = (message: InboxMessage) => {
+  const text = `${message.senderName} ${message.messageText} ${message.tags.join(" ")} ${message.nextAction}`.toLocaleLowerCase("tr-TR");
+  const hasQuestion = message.messageText.includes("?");
+  const hasUrgent = /\b(acil|hemen|patron|anne|son odeme|son tarih|kritik|onemli)\b/.test(text);
+  const hasAction = /\b(musait|gonder|yollar|odeme|teklif|randevu|fiyat|incele|ara|donus|cevap|adres|uygun|bilgi)\b/.test(text);
+  const hasWaiting = message.status === "follow_up" || /\b(bekliyorum|bekliyor|donus bekli|takip|haber ver)\b/.test(text);
+  const hasFyi = /\b(tesekkur|tesekkurler|tamam|begendi|like|kampanya|indirim|duyuru|bilgi)\b/.test(text);
+
+  if (message.status === "closed" || message.status === "replied") {
+    return { state: "fyi" as CommandState, reason: "Kapanmis veya cevaplanmis" };
+  }
+
+  if (message.commandState) {
+    return {
+      state: message.commandState,
+      reason: `Elle ${commandStateLongLabels[message.commandState]} secildi`,
+    };
+  }
+
+  if (message.priority === "high" || hasUrgent) {
+    return { state: "now" as CommandState, reason: "Acil/VIP sinyali var" };
+  }
+
+  if (hasWaiting) {
+    return { state: "waiting" as CommandState, reason: "Takip veya yanit bekleme sinyali var" };
+  }
+
+  if (hasQuestion || hasAction) {
+    return { state: "action" as CommandState, reason: hasQuestion ? "Soru iceriyor" : "Aksiyon kelimesi yakalandi" };
+  }
+
+  if (hasFyi || message.priority === "low") {
+    return { state: "fyi" as CommandState, reason: "Dusuk onemli bilgi/FYI" };
+  }
+
+  return { state: "later" as CommandState, reason: "Acil degil, sonra bakilabilir" };
+};
+
 const quickReplyTemplates = [
   "Merhaba, mesajinizi aldik. Kisa sure icinde donus yapacagiz.",
   "Uygun saatleri kontrol edip size hemen bilgi vereyim.",
@@ -1373,6 +1481,10 @@ const auditLabelForPatch = (patch: Partial<InboxMessage>) => {
     return `Durum: ${statusLabels[patch.status]}`;
   }
 
+  if (patch.commandState) {
+    return `Komut: ${commandStateLongLabels[patch.commandState]}`;
+  }
+
   if (patch.priority) {
     return `Oncelik: ${priorityLabels[patch.priority]}`;
   }
@@ -1415,6 +1527,18 @@ export default function Home() {
   const [selectedChannelPackage, setSelectedChannelPackage] =
 
     useState<string>("all");
+
+  const [selectedCommandState, setSelectedCommandState] =
+
+    useState<CommandState | "all">("all");
+
+  const [digestMode, setDigestMode] = useState<DigestMode>("smart");
+
+  const [interruptBudget, setInterruptBudget] =
+
+    useState<InterruptBudget>("normal");
+
+  const [isDayDigestOpen, setIsDayDigestOpen] = useState(false);
 
   const [isNotificationAccessEnabled, setIsNotificationAccessEnabled] =
 
@@ -2068,6 +2192,12 @@ export default function Home() {
 
       setMessages(sortByNewest(readStoredMessages()));
 
+      setSelectedCommandState(toCommandState(localStorage.getItem(COMMAND_STATE_FILTER_KEY)) ?? "all");
+
+      setDigestMode(toDigestMode(localStorage.getItem(DIGEST_MODE_KEY)));
+
+      setInterruptBudget(toInterruptBudget(localStorage.getItem(INTERRUPT_BUDGET_KEY)));
+
       hasLoadedStorage.current = true;
 
       void loadChannelSettings();
@@ -2107,6 +2237,36 @@ export default function Home() {
     }
 
   }, [messages]);
+
+  useEffect(() => {
+
+    if (hasLoadedStorage.current) {
+
+      localStorage.setItem(COMMAND_STATE_FILTER_KEY, selectedCommandState);
+
+    }
+
+  }, [selectedCommandState]);
+
+  useEffect(() => {
+
+    if (hasLoadedStorage.current) {
+
+      localStorage.setItem(DIGEST_MODE_KEY, digestMode);
+
+    }
+
+  }, [digestMode]);
+
+  useEffect(() => {
+
+    if (hasLoadedStorage.current) {
+
+      localStorage.setItem(INTERRUPT_BUDGET_KEY, interruptBudget);
+
+    }
+
+  }, [interruptBudget]);
 
 
 
@@ -2389,9 +2549,20 @@ export default function Home() {
 
   }, [selectedChannel, sortedMessages]);
 
-  const visibleConversations = useMemo(
+  const channelConversations = useMemo(
     () => groupMessagesIntoConversations(visibleMessages),
     [visibleMessages],
+  );
+
+  const visibleConversations = useMemo(
+    () =>
+      selectedCommandState === "all"
+        ? channelConversations
+        : channelConversations.filter(
+            (conversation) =>
+              localSignalFor(conversation.latestMessage).state === selectedCommandState,
+          ),
+    [channelConversations, selectedCommandState],
   );
 
   const selectedConversation = useMemo(
@@ -2404,22 +2575,56 @@ export default function Home() {
     [conversations, selectedConversationId],
   );
 
-  const unreadTotal = visibleConversations.reduce(
+  const commandCounts = useMemo(() => {
+    const counts: Record<CommandState, number> = {
+      now: 0,
+      action: 0,
+      waiting: 0,
+      later: 0,
+      fyi: 0,
+    };
+
+    for (const conversation of channelConversations) {
+      counts[localSignalFor(conversation.latestMessage).state] += 1;
+    }
+
+    return counts;
+  }, [channelConversations]);
+
+  const unreadTotal = channelConversations.reduce(
     (total, conversation) => total + conversation.unreadCount,
     0,
   );
 
-  const urgentTotal = visibleConversations.filter(
-    (conversation) => conversation.latestMessage.priority === "high",
-  ).length;
+  const attentionTotal =
+    commandCounts.now + commandCounts.action + commandCounts.waiting;
 
-  const unassignedTotal = visibleConversations.filter(
+  const responseDebtConversations = channelConversations.filter((conversation) => {
+    const state = localSignalFor(conversation.latestMessage).state;
+    return (
+      conversation.latestMessage.status !== "closed" &&
+      conversation.latestMessage.status !== "replied" &&
+      (state === "action" || state === "waiting")
+    );
+  });
+
+  const urgentTotal = commandCounts.now;
+
+  const unassignedTotal = channelConversations.filter(
     (conversation) => conversation.latestMessage.assignee === "Atanmamis",
   ).length;
 
-  const slaRiskTotal = visibleConversations.filter(
+  const slaRiskTotal = channelConversations.filter(
     (conversation) => slaStateFor(conversation.latestMessage).tone !== "ok",
   ).length;
+
+  const digestPreview = [
+    `${attentionTotal} dikkat isteyen is`,
+    `${responseDebtConversations.length} cevap borcu`,
+    `${slaRiskTotal} SLA riski`,
+    `${unassignedTotal} atanmamis`,
+    `${commandCounts.later + commandCounts.fyi} digest'e gidecek dusuk oncelik`,
+  ].join(" · ");
 
   const trialEndsAt =
 
@@ -2933,12 +3138,49 @@ export default function Home() {
 
           {activeTab === "messages" ? (
           <>
+          <section className="command-hero mt-5 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[12px] font-black uppercase text-[#8FB4FF]">Gunaydin</p>
+                <h2 className="mt-1 text-[21px] font-black leading-6 text-white">
+                  Bugun {unreadTotal} bildirim geldi.
+                </h2>
+                <p className="mt-1 text-[13px] font-semibold leading-5 text-[#B9C4DC]">
+                  Yalnizca {attentionTotal} tanesi dikkatini gerektiriyor.
+                </p>
+              </div>
+              <span className="command-debt-pill">
+                {responseDebtConversations.length} cevap borcu
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsDayDigestOpen((current) => !current)}
+              className="digest-button mt-3 w-full"
+            >
+              Bana gunumu anlat
+            </button>
+
+            {isDayDigestOpen ? (
+              <div className="digest-panel mt-3">
+                <div className="text-[12px] font-black text-white">Akilli ozet</div>
+                <p className="mt-1 text-[12px] font-semibold leading-5 text-[#B9C4DC]">
+                  {digestPreview}
+                </p>
+                <p className="mt-1 text-[11px] font-semibold leading-4 text-[#7F8DA8]">
+                  Bu surum cihaz icinde kural onerisi yapar; Android seviyesinde susturma daha sonra eklenecek.
+                </p>
+              </div>
+            ) : null}
+          </section>
+
           <div className="mt-5 grid grid-cols-4 gap-2">
             {[
-              ["Okunmamis", unreadTotal, "#38A3FF"],
-              ["Acil", urgentTotal, "#ff2e64"],
-              ["SLA Riski", slaRiskTotal, "#F59E0B"],
-              ["Atanmamis", unassignedTotal, "#22C55E"],
+              ["Simdi", urgentTotal, "#ff2e64"],
+              ["Aksiyon", commandCounts.action, "#38A3FF"],
+              ["Yanit", commandCounts.waiting, "#F59E0B"],
+              ["FYI", commandCounts.fyi, "#22C55E"],
             ].map(([label, value, color]) => (
               <div key={label} className="ops-stat">
                 <span className="ops-stat-value" style={{ color: String(color) }}>
@@ -2947,6 +3189,29 @@ export default function Home() {
                 <span className="ops-stat-label">{label}</span>
               </div>
             ))}
+          </div>
+
+          <div className="no-scrollbar mt-4 flex gap-2 overflow-x-auto pb-2">
+            {commandStateOptions.map((state) => {
+              const label = state === "all" ? "Hepsi" : commandStateLabels[state];
+              const count =
+                state === "all"
+                  ? channelConversations.length
+                  : commandCounts[state];
+              const selected = selectedCommandState === state;
+
+              return (
+                <button
+                  key={state}
+                  type="button"
+                  onClick={() => setSelectedCommandState(state)}
+                  className={`command-chip ${selected ? "is-selected" : ""}`}
+                >
+                  <span>{label}</span>
+                  <span>{count}</span>
+                </button>
+              );
+            })}
           </div>
 
           <div className="no-scrollbar mt-4 flex gap-3 overflow-x-auto pb-2">
@@ -3072,6 +3337,50 @@ export default function Home() {
                 </span>
               </button>
 
+              <section className="message-card space-y-3 p-4">
+                <div>
+                  <h2 className="text-[20px] font-black text-white">Akilli digest</h2>
+                  <p className="mt-1 text-[13px] font-semibold leading-5 text-[#B9C4DC]">
+                    Dusuk oncelikli bildirimleri uygulama icinde ozet kutusuna toplar.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  {(["smart", "hourly", "off"] as DigestMode[]).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setDigestMode(mode)}
+                      className={`detail-chip ${digestMode === mode ? "is-on" : ""}`}
+                    >
+                      {digestModeLabels[mode]}
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              <section className="message-card space-y-3 p-4">
+                <div>
+                  <h2 className="text-[20px] font-black text-white">Kesinti butcesi</h2>
+                  <p className="mt-1 text-[13px] font-semibold leading-5 text-[#B9C4DC]">
+                    Simdilik yerel oncelik kuralidir; Android seviyesinde susturma sonraki surum isi.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  {(["tight", "normal", "open"] as InterruptBudget[]).map((budget) => (
+                    <button
+                      key={budget}
+                      type="button"
+                      onClick={() => setInterruptBudget(budget)}
+                      className={`detail-chip ${interruptBudget === budget ? "is-on" : ""}`}
+                    >
+                      {interruptBudgetLabels[budget]}
+                    </button>
+                  ))}
+                </div>
+              </section>
+
               <button
                 type="button"
                 onClick={() => setIsBillingSheetOpen(true)}
@@ -3104,6 +3413,8 @@ export default function Home() {
                 {conversations.map((conversation) => {
                   const theme = sourceThemeFor(conversation.sourceApp);
                   const icon = brandIconFor(conversation.sourceApp, conversation.sourcePackage);
+                  const signal = localSignalFor(conversation.latestMessage);
+                  const hasDebt = signal.state === "action" || signal.state === "waiting";
 
                   return (
                     <button
@@ -3122,6 +3433,10 @@ export default function Home() {
                         <div className="truncate text-[20px] font-black tracking-[-0.02em] text-white">{conversation.senderName}</div>
                         <div className="mt-0.5 truncate text-[15px] font-medium text-[#B9C4DC]">
                           {conversation.unreadCount} mesaj · {sourceDisplayLabel(conversation.sourceApp)}
+                        </div>
+                        <div className="mt-2 flex min-w-0 gap-1 overflow-hidden">
+                          <span className={`command-badge is-${signal.state}`}>{commandStateLabels[signal.state]}</span>
+                          {hasDebt ? <span className="debt-mini">Cevap borcu</span> : null}
                         </div>
                       </div>
                     </button>
@@ -3161,6 +3476,7 @@ export default function Home() {
                 const theme = sourceThemeFor(conversation.sourceApp);
                 const icon = brandIconFor(conversation.sourceApp, conversation.sourcePackage);
                 const sla = slaStateFor(message);
+                const signal = localSignalFor(message);
                 return (
                   <article
                     key={conversation.id}
@@ -3201,6 +3517,7 @@ export default function Home() {
                       </div>
 
                       <div className="mt-1 flex min-w-0 items-center gap-1 overflow-hidden">
+                        <span className={`command-badge is-${signal.state}`}>{commandStateLabels[signal.state]}</span>
                         <span className={`sla-badge is-${sla.tone}`}>SLA {sla.label}</span>
                         {message.tags.slice(0, 2).map((tag) => (
                           <span key={tag} className="tag-badge">{tag}</span>
@@ -3213,6 +3530,11 @@ export default function Home() {
                             {conversation.unreadCount}
                           </span>
                         ) : null}
+                      </div>
+
+                      <div className="mt-1 flex min-w-0 items-center gap-1">
+                        <span className="why-badge">Neden?</span>
+                        <span className="compact-meta truncate">{signal.reason}</span>
                       </div>
 
                       <div className="sr-only">
@@ -3300,6 +3622,29 @@ export default function Home() {
                   ))}
                 </div>
 
+                <section className="reason-panel">
+                  <div className="text-[11px] font-black uppercase text-[#9CA3AF]">Neden?</div>
+                  <p className="mt-1 text-[13px] font-semibold leading-5 text-white">
+                    {commandStateLongLabels[localSignalFor(selectedConversation.latestMessage).state]} · {localSignalFor(selectedConversation.latestMessage).reason}
+                  </p>
+                </section>
+
+                <div>
+                  <span className="mb-2 block text-[11px] font-black uppercase text-[#9CA3AF]">Komut durumu</span>
+                  <div className="flex flex-wrap gap-2">
+                    {(["now", "action", "waiting", "later", "fyi"] as CommandState[]).map((state) => (
+                      <button
+                        key={state}
+                        type="button"
+                        onClick={() => updateConversationMessages(selectedConversation, { commandState: state })}
+                        className={`detail-chip ${localSignalFor(selectedConversation.latestMessage).state === state ? "is-on" : ""}`}
+                      >
+                        {commandStateLabels[state]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="flex flex-wrap gap-2">
                   {(["new", "follow_up", "replied", "closed"] as MessageStatus[]).map((status) => (
                     <button
@@ -3357,6 +3702,7 @@ export default function Home() {
                     onChange={(event) =>
                       updateConversationMessages(selectedConversation, {
                         followUpDate: safeDateOnly(event.target.value),
+                        commandState: "waiting",
                         status: "follow_up",
                       })
                     }
