@@ -3099,7 +3099,7 @@ export default function Home() {
             <div className="min-w-0">
               <h1 className="screen-title text-[34px] font-black tracking-[-0.04em] text-white">
                 {activeTab === "messages"
-                  ? "Gelen Kutusu"
+                  ? "Bildirim Merkezi"
                   : activeTab === "contacts"
                     ? "Kisiler"
                     : activeTab === "automation"
@@ -3107,10 +3107,9 @@ export default function Home() {
                       : "Ayarlar"}
               </h1>
               <p className="mt-1 text-[14px] font-semibold leading-5 text-[#AAB7D4]">
-                <span className="text-[#ff2e64]">Tum</span>{" "}
-                <span className="text-[#25D366]">mesajlarin</span>{" "}
-                <span className="text-[#1687ff]">tek</span>{" "}
-                <span className="text-white">yerde</span>
+                <span className="text-[#2563eb]">Oncelik</span>{" "}
+                <span className="text-[#0f172a]">ve digest</span>{" "}
+                <span className="text-[#64748b]">akisi</span>
               </p>
             </div>
             <div className="flex gap-3 text-white">
