@@ -64,6 +64,11 @@ yarn-error.log*
 /transcripts.txt
 /youtube_videolar_bilgileri.txt
 /phone-*.png
+/dev-server.pid
+/install-stdout.txt
+/install-stderr.txt
+/window.xml
+/.gradle-*/
 
 # env files (can opt-in for committing if needed)
 .env*

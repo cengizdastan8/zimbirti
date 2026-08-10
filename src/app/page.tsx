@@ -78,17 +78,23 @@ type InboxMessage = {
 
   priority: Priority;
 
+  assignee: string;
+
   notes: string;
 
   nextAction: string;
 
   followUpDate: string;
 
+  tags: string[];
+
+  auditTrail: string[];
+
   customerId?: string;
 
 };
 
-type ActiveTab = "messages" | "contacts" | "settings";
+type ActiveTab = "messages" | "contacts" | "automation" | "settings";
 
 type Conversation = {
   id: string;
@@ -898,6 +904,50 @@ const toPriority = (value: unknown): Priority =>
 
     : "medium";
 
+const inferTags = (messageText: string) => {
+  const normalized = messageText.toLocaleLowerCase("tr-TR");
+  const tags: string[] = [];
+
+  if (/\b(acil|hemen|onemli|lutfen)\b/.test(normalized)) {
+    tags.push("Acil");
+  }
+
+  if (/\b(odeme|fiyat|teklif|ucret|tutar|fatura)\b/.test(normalized)) {
+    tags.push("Odeme");
+  }
+
+  if (/\b(kargo|teslim|siparis|stok|urun)\b/.test(normalized)) {
+    tags.push("Siparis");
+  }
+
+  if (/\b(iade|iptal|sikayet|sorun)\b/.test(normalized)) {
+    tags.push("Destek");
+  }
+
+  return tags.length > 0 ? tags : ["Genel"];
+};
+
+const normalizeTags = (value: unknown, messageText: string) => {
+  if (!Array.isArray(value)) {
+    return inferTags(messageText);
+  }
+
+  const tags = value
+    .map((tag) => String(tag).trim())
+    .filter(Boolean)
+    .slice(0, 4);
+
+  return tags.length > 0 ? tags : inferTags(messageText);
+};
+
+const normalizeAuditTrail = (value: unknown) => {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.map((item) => String(item).trim()).filter(Boolean).slice(-8);
+};
+
 
 
 const normalizeStoredMessage = (value: unknown): InboxMessage | null => {
@@ -948,11 +998,17 @@ const normalizeStoredMessage = (value: unknown): InboxMessage | null => {
 
     priority: toPriority(item.priority),
 
+    assignee: String(item.assignee ?? "Atanmamis"),
+
     notes: String(item.notes ?? ""),
 
     nextAction: String(item.nextAction ?? "Cevap ver"),
 
     followUpDate: safeDateOnly(item.followUpDate),
+
+    tags: normalizeTags(item.tags, messageText),
+
+    auditTrail: normalizeAuditTrail(item.auditTrail),
 
     customerId:
 
@@ -1006,11 +1062,17 @@ const fromNativeMessage = (message: NativeCapturedMessage): InboxMessage | null 
 
     priority: "medium",
 
+    assignee: "Atanmamis",
+
     notes: "",
 
     nextAction: "Cevap ver",
 
     followUpDate: todayISO(),
+
+    tags: inferTags(messageText),
+
+    auditTrail: [`${formatDateTime(safeDateISO(message.receivedAt))}: Bildirim yakalandi`],
 
     customerId: buildCustomerId(sourceApp, senderName),
 
@@ -1210,6 +1272,124 @@ const formatDateTime = (value: string) => {
 
   }).format(date);
 
+};
+
+const statusLabels: Record<MessageStatus, string> = {
+  new: "Acik",
+  follow_up: "Takip",
+  replied: "Cevaplandi",
+  closed: "Kapandi",
+};
+
+const priorityLabels: Record<Priority, string> = {
+  low: "Dusuk",
+  medium: "Normal",
+  high: "Acil",
+};
+
+const quickReplyTemplates = [
+  "Merhaba, mesajinizi aldik. Kisa sure icinde donus yapacagiz.",
+  "Uygun saatleri kontrol edip size hemen bilgi vereyim.",
+  "Adres ve detay bilgisini paylasir misiniz?",
+  "Tesekkurler, isleminizi takip listeme aldim.",
+];
+
+const tagOptions = ["Acil", "Odeme", "Siparis", "Destek", "VIP", "Genel"];
+
+const assigneeOptions = ["Atanmamis", "Ben", "Merve", "Can"];
+
+const automationRules = [
+  {
+    title: "Acil kelimeleri one al",
+    description: "acil, hemen, onemli gecen bildirimler acil olur.",
+    active: true,
+  },
+  {
+    title: "Odeme ve teklif etiketle",
+    description: "fiyat, teklif, fatura ve odeme mesajlari Odeme etiketini alir.",
+    active: true,
+  },
+  {
+    title: "Siparis akisini ayir",
+    description: "kargo, teslim, stok ve urun mesajlari Siparis etiketini alir.",
+    active: true,
+  },
+];
+
+const formatFollowUpDate = (value: string) => {
+  const date = new Date(`${value}T12:00:00`);
+
+  if (Number.isNaN(date.getTime())) {
+    return "Tarih yok";
+  }
+
+  return new Intl.DateTimeFormat("tr-TR", {
+    day: "2-digit",
+    month: "short",
+  }).format(date);
+};
+
+const responseAgeLabel = (value: string) => {
+  const ageMs = Date.now() - new Date(value).getTime();
+
+  if (!Number.isFinite(ageMs) || ageMs < 0) {
+    return "Yeni";
+  }
+
+  const minutes = Math.floor(ageMs / 60_000);
+  if (minutes < 60) {
+    return `${Math.max(minutes, 1)} dk`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+  return `${hours} sa`;
+};
+
+const slaStateFor = (message: InboxMessage) => {
+  if (message.status === "closed" || message.status === "replied") {
+    return { label: "Tamam", tone: "ok" };
+  }
+
+  const ageMs = Date.now() - new Date(message.receivedAt).getTime();
+  const minutes = Number.isFinite(ageMs) ? Math.max(1, Math.floor(ageMs / 60_000)) : 1;
+
+  if (message.priority === "high" || minutes >= 60) {
+    return { label: minutes >= 60 ? `${Math.floor(minutes / 60)} sa` : `${minutes} dk`, tone: "risk" };
+  }
+
+  if (minutes >= 30) {
+    return { label: `${minutes} dk`, tone: "warn" };
+  }
+
+  return { label: `${minutes} dk`, tone: "ok" };
+};
+
+const auditLabelForPatch = (patch: Partial<InboxMessage>) => {
+  if (patch.assignee) {
+    return `Atama: ${patch.assignee}`;
+  }
+
+  if (patch.status) {
+    return `Durum: ${statusLabels[patch.status]}`;
+  }
+
+  if (patch.priority) {
+    return `Oncelik: ${priorityLabels[patch.priority]}`;
+  }
+
+  if (patch.tags) {
+    return `Etiketler: ${patch.tags.join(", ")}`;
+  }
+
+  if (patch.followUpDate) {
+    return `Takip: ${formatFollowUpDate(patch.followUpDate)}`;
+  }
+
+  if (typeof patch.notes === "string") {
+    return "Ic not guncellendi";
+  }
+
+  return "Kayit guncellendi";
 };
 
 
@@ -1786,6 +1966,46 @@ export default function Home() {
     );
   }, []);
 
+  const clearAllMessages = useCallback(() => {
+    if (messages.length > 0 && !window.confirm("Ekrandaki tum mesajlari temizle?")) {
+      return;
+    }
+
+    setMessages([]);
+    setSelectedConversationId(null);
+    if (Capacitor.isNativePlatform()) {
+      void NativeInbox.clearCapturedMessages();
+    }
+  }, [messages.length]);
+
+  const updateConversationMessages = useCallback(
+    (conversation: Conversation, patch: Partial<InboxMessage>) => {
+      const ids = new Set(conversation.messages.map((message) => message.id));
+      const auditEntry = `${formatDateTime(new Date().toISOString())}: ${auditLabelForPatch(patch)}`;
+
+      setMessages((current) =>
+        current.map((message) =>
+          ids.has(message.id)
+            ? {
+                ...message,
+                ...patch,
+                auditTrail: [...message.auditTrail, auditEntry].slice(-8),
+              }
+            : message,
+        ),
+      );
+    },
+    [],
+  );
+
+  const copyReplyTemplate = useCallback(async (template: string) => {
+    try {
+      await navigator.clipboard?.writeText(template);
+    } catch {
+      // Clipboard access can be unavailable inside some Android WebViews.
+    }
+  }, []);
+
 
 
   const syncCapturedMessages = useCallback(async () => {
@@ -2184,6 +2404,23 @@ export default function Home() {
     [conversations, selectedConversationId],
   );
 
+  const unreadTotal = visibleConversations.reduce(
+    (total, conversation) => total + conversation.unreadCount,
+    0,
+  );
+
+  const urgentTotal = visibleConversations.filter(
+    (conversation) => conversation.latestMessage.priority === "high",
+  ).length;
+
+  const unassignedTotal = visibleConversations.filter(
+    (conversation) => conversation.latestMessage.assignee === "Atanmamis",
+  ).length;
+
+  const slaRiskTotal = visibleConversations.filter(
+    (conversation) => slaStateFor(conversation.latestMessage).tone !== "ok",
+  ).length;
+
   const trialEndsAt =
 
     trialStartedAt === null
@@ -2221,11 +2458,11 @@ export default function Home() {
 
               <div className="min-w-0">
 
-                <h2 className="text-[33px] font-black leading-9 tracking-[-0.04em] text-white">Connections</h2>
+                <h2 className="text-[33px] font-black leading-9 tracking-[-0.04em] text-white">Kanallar</h2>
 
                 <p className="mt-1 text-[13px] font-semibold text-[var(--ink-secondary)]">
 
-                  {enabledChannelCount} connected / {channels.length} sources
+                  {enabledChannelCount} bagli / {channels.length} kaynak
 
                 </p>
 
@@ -2381,7 +2618,7 @@ export default function Home() {
 
                             <span className="mt-0.5 block truncate text-[16px] font-medium text-[#B9C4DC]">
 
-                              <span className={channel.enabled ? "text-[#22C55E]" : "text-[#64748B]"}>●</span> {channel.enabled ? "Connected" : "Off"}
+                              <span className={channel.enabled ? "text-[#22C55E]" : "text-[#64748B]"}>●</span> {channel.enabled ? "Bagli" : "Kapali"}
 
                             </span>
 
@@ -2641,22 +2878,35 @@ export default function Home() {
 
       <section className="singlepanel-screen relative z-10 mx-auto flex min-h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden text-white">
         <header className="relative z-20 px-5 pb-4 pt-7">
-          <div className="mb-7 flex items-center gap-3">
-            <img src="/singlepanel-logo.png" alt="" className="h-[54px] w-[54px] rounded-[16px] shadow-[0_0_28px_rgba(24,119,242,0.22)]" />
-            <div className="brand-title text-[28px] font-black leading-none tracking-[-0.02em]">
-              <span className="text-white">Single</span><span className="brand-gradient">Panel</span>
+          <div className="mb-6 flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <img src="/singlepanel-logo.png" alt="" className="h-[54px] w-[54px] rounded-[16px] shadow-[0_0_30px_rgba(24,119,242,0.24)]" />
+              <div className="brand-title text-[30px] font-black leading-none tracking-[-0.02em]">
+                <span className="text-[#ff2e64]">Tek</span><span className="text-white">Panel</span>
+              </div>
             </div>
+            <span className="status-pill shrink-0">
+              {enabledChannelCount}/{channels.length}
+            </span>
           </div>
 
           <div className="flex items-center justify-between">
             <div className="min-w-0">
               <h1 className="screen-title text-[34px] font-black tracking-[-0.04em] text-white">
                 {activeTab === "messages"
-                  ? "Unified Inbox"
+                  ? "Gelen Kutusu"
                   : activeTab === "contacts"
-                    ? "Contacts"
-                    : "Settings"}
+                    ? "Kisiler"
+                    : activeTab === "automation"
+                      ? "Otomasyon"
+                      : "Ayarlar"}
               </h1>
+              <p className="mt-1 text-[14px] font-semibold leading-5 text-[#AAB7D4]">
+                <span className="text-[#ff2e64]">Tum</span>{" "}
+                <span className="text-[#25D366]">mesajlarin</span>{" "}
+                <span className="text-[#1687ff]">tek</span>{" "}
+                <span className="text-white">yerde</span>
+              </p>
             </div>
             <div className="flex gap-3 text-white">
               {activeTab === "messages" ? (
@@ -2666,8 +2916,15 @@ export default function Home() {
               ) : null}
               <button
                 className="icon-button transition active:scale-95"
+                onClick={clearAllMessages}
+                aria-label="Ekrani temizle"
+              >
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 14h10l1-14"/><path d="M9 7V4h6v3"/></svg>
+              </button>
+              <button
+                className="icon-button transition active:scale-95"
                 onClick={() => setIsChannelPanelOpen((current) => !current)}
-                aria-label="Kanalları ayarla"
+                aria-label="Kanallari ayarla"
               >
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
               </button>
@@ -2675,7 +2932,24 @@ export default function Home() {
           </div>
 
           {activeTab === "messages" ? (
-          <div className="no-scrollbar mt-5 flex gap-3 overflow-x-auto pb-2">
+          <>
+          <div className="mt-5 grid grid-cols-4 gap-2">
+            {[
+              ["Okunmamis", unreadTotal, "#38A3FF"],
+              ["Acil", urgentTotal, "#ff2e64"],
+              ["SLA Riski", slaRiskTotal, "#F59E0B"],
+              ["Atanmamis", unassignedTotal, "#22C55E"],
+            ].map(([label, value, color]) => (
+              <div key={label} className="ops-stat">
+                <span className="ops-stat-value" style={{ color: String(color) }}>
+                  {value}
+                </span>
+                <span className="ops-stat-label">{label}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="no-scrollbar mt-4 flex gap-3 overflow-x-auto pb-2">
             <button
               onClick={() => setSelectedChannelPackage("all")}
               className={`inbox-chip flex h-[46px] shrink-0 items-center justify-center rounded-[16px] px-6 text-[16px] font-bold transition ${
@@ -2717,13 +2991,56 @@ export default function Home() {
               );
             })}
           </div>
+          </>
           ) : null}
         </header>
 
 
 
         <div className="relative z-20 flex-1 overflow-y-auto px-5 pb-28 pt-2">
-          {activeTab === "settings" ? (
+          {activeTab === "automation" ? (
+            <div className="space-y-3">
+              <section className="message-card p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-[20px] font-black text-white">Akilli kurallar</h2>
+                    <p className="mt-1 text-[13px] font-semibold leading-5 text-[#B9C4DC]">
+                      Etiket ve oncelik cihaz icinde otomatik onerilir.
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-[#22C55E]/20 px-3 py-1 text-[12px] font-black text-[#B8FFD1]">
+                    Aktif
+                  </span>
+                </div>
+              </section>
+
+              {automationRules.map((rule) => (
+                <section key={rule.title} className="automation-row">
+                  <span className="automation-icon">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M13 2 4 14h7l-1 8 10-13h-7l1-7Z" />
+                    </svg>
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[16px] font-black text-white">{rule.title}</span>
+                    <span className="mt-1 block text-[12px] font-semibold leading-5 text-[#B9C4DC]">
+                      {rule.description}
+                    </span>
+                  </span>
+                  <span className="rule-switch" data-on={rule.active}>
+                    <span />
+                  </span>
+                </section>
+              ))}
+
+              <section className="message-card p-4">
+                <h3 className="text-[17px] font-black text-white">SLA mantigi</h3>
+                <p className="mt-2 text-[13px] font-semibold leading-5 text-[#B9C4DC]">
+                  30 dakikayi gecen isler riskli, acil isler ise ilk dakikadan one cikar.
+                </p>
+              </section>
+            </div>
+          ) : activeTab === "settings" ? (
             <div className="space-y-3">
               <button
                 type="button"
@@ -2832,39 +3149,41 @@ export default function Home() {
                 >
                   <span className="block text-[17px] font-black">Bildirim erişimini aç</span>
                   <span className="mt-1 block text-[13px] font-semibold leading-5 text-white/70">
-                    Mesajların düşmesi için Android izin ekranına direkt git.
+                    Android izin ekranına git.
                   </span>
                 </button>
               ) : null}
             </div>
           ) : (
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2">
               {visibleConversations.map((conversation) => {
                 const message = conversation.latestMessage;
                 const theme = sourceThemeFor(conversation.sourceApp);
                 const icon = brandIconFor(conversation.sourceApp, conversation.sourcePackage);
+                const sla = slaStateFor(message);
                 return (
                   <article
                     key={conversation.id}
                     onClick={() => setSelectedConversationId(conversation.id)}
-                    className="message-card relative flex cursor-pointer items-center gap-4 p-4 transition active:scale-[0.99]"
+                    data-source={conversation.sourceApp}
+                    className="message-card platform-card relative flex cursor-pointer items-center gap-2.5 px-3 py-2 transition active:scale-[0.99]"
                   >
-                    <div className={`flex h-[64px] w-[64px] shrink-0 items-center justify-center rounded-full text-white shadow-[0_0_24px_rgba(255,255,255,0.08)] ${theme.accentClass}`}>
-                       <BrandIcon className="h-9 w-9" icon={icon} label={theme.label} />
+                    <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-[0_0_12px_rgba(255,255,255,0.05)] ${theme.accentClass}`}>
+                       <BrandIcon className="h-5 w-5" icon={icon} label={theme.label} />
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-3">
-                        <h2 className="truncate text-[20px] font-black tracking-[-0.02em] text-white">
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="truncate text-[13px] font-black text-white">
                           {message.senderName}
                         </h2>
-                        <span className="shrink-0 pt-1 text-[14px] font-semibold text-[#B9C4DC]">
+                        <span className="shrink-0 text-[10px] font-bold text-[#B9C4DC]">
                           {formatDateTime(message.receivedAt)}
                         </span>
                       </div>
 
-                      <div className="mt-1 flex items-end justify-between gap-3">
-                        <p className="line-clamp-2 min-w-0 text-[16px] font-medium leading-6 text-[#B9C4DC]">
+                      <div className="mt-0.5 flex items-center justify-between gap-2">
+                        <p className="line-clamp-1 min-w-0 text-[12px] font-semibold leading-4 text-[#B9C4DC]">
                           {message.messageText}
                         </p>
 
@@ -2874,16 +3193,32 @@ export default function Home() {
                             event.stopPropagation();
                             markConversationAsRead(conversation);
                           }}
-                          className="shrink-0 rounded-[12px] bg-white px-3 py-1.5 text-[12px] font-black text-[#111318] transition active:scale-95"
+                          className="inline-flex h-6 min-w-8 shrink-0 items-center justify-center rounded-full bg-white px-1.5 text-[9px] font-black text-[#111318] transition active:scale-95"
                         >
-                          Okundu
+                          <span aria-hidden="true">OK</span>
+                          <span className="sr-only">Okundu</span>
                         </button>
                       </div>
-                      {conversation.unreadCount > 1 ? (
-                        <div className={`mt-2 inline-grid h-8 min-w-8 place-items-center rounded-full px-2 text-[15px] font-black text-white ${theme.accentClass}`}>
-                          {conversation.unreadCount} mesaj
-                        </div>
-                      ) : null}
+
+                      <div className="mt-1 flex min-w-0 items-center gap-1 overflow-hidden">
+                        <span className={`sla-badge is-${sla.tone}`}>SLA {sla.label}</span>
+                        {message.tags.slice(0, 2).map((tag) => (
+                          <span key={tag} className="tag-badge">{tag}</span>
+                        ))}
+                        <span className="compact-meta truncate">
+                          {statusLabels[message.status]} · {priorityLabels[message.priority]} · Takip {formatFollowUpDate(message.followUpDate)}
+                        </span>
+                        {conversation.unreadCount > 1 ? (
+                          <span className={`ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-black text-white ${theme.accentClass}`}>
+                            {conversation.unreadCount}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className="sr-only">
+                        <span className="work-badge">{message.assignee}</span>
+                        <span className="work-badge">{responseAgeLabel(message.receivedAt)}</span>
+                      </div>
                     </div>
                   </article>
                 );
@@ -2893,10 +3228,11 @@ export default function Home() {
         </div>
 
         <nav className="bottom-nav absolute inset-x-0 bottom-0 z-30 mx-auto w-full max-w-[430px] px-5 pb-[max(14px,env(safe-area-inset-bottom))] pt-3">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-4 gap-2">
             {([
               ["messages", "Mesajlar", "M5 12h14M5 7h14M5 17h8"],
               ["contacts", "Kişiler", "M16 11a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0"],
+              ["automation", "Otomasyon", "M13 2 4 14h7l-1 8 10-13h-7l1-7Z"],
               ["settings", "Ayarlar", "M12 3v3M12 18v3M4.9 4.9 7.1 7.1m7.1 7.1-7.1-7.1M3 12h3m12 0h3"],
             ] as const).map(([tab, label, path]) => {
               const selected = activeTab === tab;
@@ -2950,6 +3286,134 @@ export default function Home() {
             </header>
 
             <div className="flex-1 space-y-3 overflow-y-auto px-5 pb-6">
+              <section className="message-card space-y-3 p-4">
+                <div className="flex flex-wrap gap-2">
+                  {assigneeOptions.map((assignee) => (
+                    <button
+                      key={assignee}
+                      type="button"
+                      onClick={() => updateConversationMessages(selectedConversation, { assignee })}
+                      className={`detail-chip ${selectedConversation.latestMessage.assignee === assignee ? "is-on" : ""}`}
+                    >
+                      {assignee}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {(["new", "follow_up", "replied", "closed"] as MessageStatus[]).map((status) => (
+                    <button
+                      key={status}
+                      type="button"
+                      onClick={() => updateConversationMessages(selectedConversation, { status })}
+                      className={`detail-chip ${selectedConversation.latestMessage.status === status ? "is-on" : ""}`}
+                    >
+                      {statusLabels[status]}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  {(["low", "medium", "high"] as Priority[]).map((priority) => (
+                    <button
+                      key={priority}
+                      type="button"
+                      onClick={() => updateConversationMessages(selectedConversation, { priority })}
+                      className={`detail-chip ${selectedConversation.latestMessage.priority === priority ? "is-on" : ""} ${priority === "high" ? "is-hot" : ""}`}
+                    >
+                      {priorityLabels[priority]}
+                    </button>
+                  ))}
+                </div>
+
+                <div>
+                  <span className="mb-2 block text-[11px] font-black uppercase text-[#9CA3AF]">Etiketler</span>
+                  <div className="flex flex-wrap gap-2">
+                    {tagOptions.map((tag) => {
+                      const isSelected = selectedConversation.latestMessage.tags.includes(tag);
+                      const nextTags = isSelected
+                        ? selectedConversation.latestMessage.tags.filter((item) => item !== tag)
+                        : [...selectedConversation.latestMessage.tags, tag].slice(0, 4);
+
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => updateConversationMessages(selectedConversation, { tags: nextTags })}
+                          className={`detail-chip ${isSelected ? "is-on" : ""}`}
+                        >
+                          {tag}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-black uppercase text-[#9CA3AF]">Takip tarihi</span>
+                  <input
+                    type="date"
+                    value={selectedConversation.latestMessage.followUpDate}
+                    onChange={(event) =>
+                      updateConversationMessages(selectedConversation, {
+                        followUpDate: safeDateOnly(event.target.value),
+                        status: "follow_up",
+                      })
+                    }
+                    className="detail-input"
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-black uppercase text-[#9CA3AF]">Ic not</span>
+                  <textarea
+                    value={selectedConversation.latestMessage.notes}
+                    onChange={(event) =>
+                      updateConversationMessages(selectedConversation, {
+                        notes: event.target.value,
+                      })
+                    }
+                    placeholder="Musteriye gitmez. Kendi takip notun."
+                    className="detail-input min-h-[72px] resize-none"
+                  />
+                </label>
+              </section>
+
+              <section className="message-card p-4">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h3 className="text-[15px] font-black text-white">Hazir cevaplar</h3>
+                  <span className="text-[11px] font-bold text-[#9CA3AF]">Kopyala</span>
+                </div>
+                <div className="grid gap-2">
+                  {quickReplyTemplates.map((template) => (
+                    <button
+                      key={template}
+                      type="button"
+                      onClick={() => void copyReplyTemplate(template)}
+                      className="quick-reply"
+                    >
+                      {template}
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              <section className="message-card p-4">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h3 className="text-[15px] font-black text-white">Islem gecmisi</h3>
+                  <span className="text-[11px] font-bold text-[#9CA3AF]">Cihaz ici</span>
+                </div>
+                <div className="space-y-2">
+                  {(selectedConversation.latestMessage.auditTrail.length > 0
+                    ? selectedConversation.latestMessage.auditTrail
+                    : ["Henuz islem kaydi yok."]).map((entry) => (
+                    <div key={entry} className="audit-row">
+                      {entry}
+                    </div>
+                  ))}
+                </div>
+              </section>
+
               {selectedConversation.messages
                 .slice()
                 .reverse()

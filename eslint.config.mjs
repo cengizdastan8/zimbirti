@@ -11,6 +11,7 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    ".gradle*/**",
     "android/.gradle/**",
     "android/build/**",
     "android/app/build/**",

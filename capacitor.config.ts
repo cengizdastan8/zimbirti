@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
-  appId: "com.karpuztost.makinesi",
-  appName: "Zimbirti",
+  appId: "com.pofuduk.mantar",
+  appName: "Pofuduk Mantar",
   webDir: "out",
 };
 

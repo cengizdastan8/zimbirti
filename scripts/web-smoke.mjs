@@ -208,14 +208,14 @@ async function main() {
     const initial = await evaluate(`({
       hasTitle: document.body.innerText.includes('TekPanel'),
       hasNoEmptyCopy: !document.body.innerText.includes('Bildirim bekleniyor') && !document.body.innerText.includes('WhatsApp, Instagram'),
-      hasChannelButton: Boolean(document.querySelector('button[aria-label="Kanalları ayarla"]')),
-      hasClearButton: Boolean(document.querySelector('button[aria-label="Ekranı temizle"]')),
-      hasAllFilter: (document.body.textContent || '').includes('Tümü'),
+      hasChannelButton: Boolean(document.querySelector('button[aria-label="Kanallari ayarla"]')),
+      hasClearButton: Boolean(document.querySelector('button[aria-label="Ekrani temizle"]')),
+      hasAllFilter: (document.body.textContent || '').includes('Hepsi'),
       hasNoInputs: document.querySelectorAll('input, textarea, select').length === 0,
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
 
-    await evaluate(`document.querySelector('button[aria-label="Kanalları ayarla"]')?.click(); true`);
+    await evaluate(`document.querySelector('button[aria-label="Kanallari ayarla"]')?.click(); true`);
     await sleep(300);
 
     const channelPanel = await evaluate(`({
@@ -236,7 +236,7 @@ async function main() {
 
     const channelToggle = await evaluate(`({
       storedChannels: JSON.parse(localStorage.getItem('tekpanel:enabledChannels') || '[]'),
-      hasClosedLabel: (document.body.textContent || '').includes('Kapalı'),
+      hasClosedLabel: (document.body.textContent || '').includes('Kapali'),
       hasNoInputs: document.querySelectorAll('input, textarea, select').length === 0,
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
@@ -246,7 +246,7 @@ async function main() {
 
     const enableAllChannels = await evaluate(`({
       storedChannels: JSON.parse(localStorage.getItem('tekpanel:enabledChannels') || '[]'),
-      hasNoClosedLabel: !(document.body.textContent || '').includes('Kapalı'),
+      hasNoClosedLabel: !(document.body.textContent || '').includes('Kapali'),
       hasNoInputs: document.querySelectorAll('input, textarea, select').length === 0,
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
@@ -311,11 +311,45 @@ async function main() {
       hasDerya: document.body.innerText.includes('Derya') && document.body.innerText.includes('Fiyat alabilir miyim?'),
       hasMurat: document.body.innerText.includes('Murat') && document.body.innerText.includes('Adres nerede?'),
       hasOkunduButton: Array.from(document.querySelectorAll('button')).some((button) => (button.textContent || '').includes('Okundu')),
-      hasAllFilter: (document.body.textContent || '').includes('Tümü'),
+      hasWorkflowBadges: document.body.innerText.includes('Normal') && document.body.innerText.includes('Takip'),
+      hasAllFilter: (document.body.textContent || '').includes('Hepsi'),
       hasNoPackageText: !document.body.innerText.includes('com.whatsapp') && !document.body.innerText.includes('com.instagram.android'),
       hasNoInputs: document.querySelectorAll('input, textarea, select').length === 0,
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
+
+    await evaluate(`Array.from(document.querySelectorAll('article')).find((item) => (item.textContent || '').includes('Cem Usta'))?.click(); true`);
+    await sleep(300);
+
+    const detailWorkflow = await evaluate(`(() => {
+      Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').trim() === 'Acil')?.click();
+      Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').trim() === 'Cevaplandi')?.click();
+      const note = document.querySelector('textarea');
+      if (note) {
+        const descriptor = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+        descriptor?.set?.call(note, 'Fiyat sorulacak');
+        note.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      return {
+        hasStatusControls: document.body.innerText.includes('Acik') && document.body.innerText.includes('Kapandi'),
+        hasQuickReplies: document.body.innerText.includes('Hazir cevaplar') && document.body.innerText.includes('Kisa sure icinde'),
+        hasNote: Boolean(note),
+        hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
+      };
+    })()`);
+
+    await reloadPage();
+
+    const afterWorkflowEdit = await evaluate(`(() => {
+      const messages = JSON.parse(localStorage.getItem('${storageKey}') || '[]');
+      const cem = messages.find((message) => message.senderName === 'Cem Usta');
+      return {
+        status: cem?.status,
+        priority: cem?.priority,
+        notes: cem?.notes,
+        hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
+      };
+    })()`);
 
     await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').includes('Instagram'))?.click(); true`);
     await sleep(300);
@@ -327,7 +361,7 @@ async function main() {
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
 
-    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').includes('Tümü'))?.click(); true`);
+    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').includes('Hepsi'))?.click(); true`);
     await sleep(300);
 
     const allFilter = await evaluate(`({
@@ -347,7 +381,7 @@ async function main() {
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
 
-    await evaluate(`window.confirm = () => true; document.querySelector('button[aria-label="Ekranı temizle"]')?.click(); true`);
+    await evaluate(`window.confirm = () => true; document.querySelector('button[aria-label="Ekrani temizle"]')?.click(); true`);
     await sleep(500);
     await reloadPage();
 
@@ -377,7 +411,9 @@ async function main() {
       channelPanel,
       channelToggle,
       corruptedStorageFallback,
+      detailWorkflow,
       enableAllChannels,
+      afterWorkflowEdit,
       initial,
       instagramFilter,
       seeded,
@@ -411,10 +447,19 @@ async function main() {
       seeded.hasDerya,
       seeded.hasMurat,
       seeded.hasOkunduButton,
+      seeded.hasWorkflowBadges,
       seeded.hasAllFilter,
       seeded.hasNoPackageText,
       seeded.hasNoInputs,
       seeded.hasNoOverflow,
+      detailWorkflow.hasStatusControls,
+      detailWorkflow.hasQuickReplies,
+      detailWorkflow.hasNote,
+      detailWorkflow.hasNoOverflow,
+      afterWorkflowEdit.status === "replied",
+      afterWorkflowEdit.priority === "high",
+      afterWorkflowEdit.notes === "Fiyat sorulacak",
+      afterWorkflowEdit.hasNoOverflow,
       instagramFilter.hasDerya,
       instagramFilter.hasNoCem,
       instagramFilter.hasNoMurat,

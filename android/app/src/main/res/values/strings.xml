@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Zimbirti</string>
-    <string name="title_activity_main">Zimbirti</string>
-    <string name="package_name">com.karpuztost.makinesi</string>
-    <string name="custom_url_scheme">com.karpuztost.makinesi</string>
+    <string name="app_name">Pofuduk Mantar</string>
+    <string name="title_activity_main">Pofuduk Mantar</string>
+    <string name="package_name">com.pofuduk.mantar</string>
+    <string name="custom_url_scheme">com.pofuduk.mantar</string>
 </resources>
