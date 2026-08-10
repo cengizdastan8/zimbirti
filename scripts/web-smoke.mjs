@@ -323,7 +323,7 @@ async function main() {
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
 
-    await evaluate(`Array.from(document.querySelectorAll('article')).find((item) => (item.textContent || '').includes('Cem Usta'))?.click(); true`);
+    await evaluate(`Array.from(document.querySelectorAll('[data-source]')).find((item) => (item.textContent || '').includes('Cem Usta'))?.click(); true`);
     await sleep(300);
 
     const detailWorkflow = await evaluate(`(() => {
@@ -403,7 +403,7 @@ async function main() {
     await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').trim() === 'Hepsi')?.click(); true`);
     await sleep(200);
 
-    await evaluate(`document.querySelector('article button')?.click(); true`);
+    await evaluate(`document.querySelector('[data-source] button')?.click(); true`);
     await sleep(1000);
     await reloadPage();
 

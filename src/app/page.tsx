@@ -8,6 +8,18 @@ import { App } from "@capacitor/app";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+
 import {
 
   siFacebook,
@@ -3137,42 +3149,50 @@ export default function Home() {
 
           {activeTab === "messages" ? (
           <>
-          <section className="command-hero mt-5 p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[12px] font-black uppercase text-[#8FB4FF]">Gunaydin</p>
-                <h2 className="mt-1 text-[21px] font-black leading-6 text-white">
-                  Bugun {unreadTotal} bildirim geldi.
-                </h2>
-                <p className="mt-1 text-[13px] font-semibold leading-5 text-[#B9C4DC]">
-                  Yalnizca {attentionTotal} tanesi dikkatini gerektiriyor.
-                </p>
-              </div>
-              <span className="command-debt-pill">
-                {responseDebtConversations.length} cevap borcu
-              </span>
-            </div>
+          <Card className="mt-5 border-blue-200/70 bg-blue-50/70 shadow-sm">
+            <CardHeader>
+              <CardTitle className="text-[12px] font-black uppercase text-blue-700">
+                Gunaydin
+              </CardTitle>
+              <CardDescription className="text-[21px] font-black leading-6 text-slate-950">
+                Bugun {unreadTotal} bildirim geldi.
+              </CardDescription>
+              <CardAction>
+                <Badge variant="secondary">
+                  {responseDebtConversations.length} cevap borcu
+                </Badge>
+              </CardAction>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <p className="text-[13px] font-semibold leading-5 text-slate-600">
+                Yalnizca {attentionTotal} tanesi dikkatini gerektiriyor.
+              </p>
 
-            <button
+              <Button
               type="button"
               onClick={() => setIsDayDigestOpen((current) => !current)}
-              className="digest-button mt-3 w-full"
+              className="w-full"
             >
               Bana gunumu anlat
-            </button>
+              </Button>
 
             {isDayDigestOpen ? (
-              <div className="digest-panel mt-3">
-                <div className="text-[12px] font-black text-white">Akilli ozet</div>
-                <p className="mt-1 text-[12px] font-semibold leading-5 text-[#B9C4DC]">
+              <Card size="sm" className="bg-background">
+                <CardHeader>
+                  <CardTitle className="text-[12px] font-black">Akilli ozet</CardTitle>
+                  <CardDescription className="text-[12px] font-semibold leading-5">
                   {digestPreview}
-                </p>
-                <p className="mt-1 text-[11px] font-semibold leading-4 text-[#7F8DA8]">
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-[11px] font-semibold leading-4 text-muted-foreground">
                   Bu surum cihaz icinde kural onerisi yapar; Android seviyesinde susturma daha sonra eklenecek.
-                </p>
-              </div>
+                  </p>
+                </CardContent>
+              </Card>
             ) : null}
-          </section>
+            </CardContent>
+          </Card>
 
           <div className="mt-5 grid grid-cols-4 gap-2">
             {[
@@ -3181,12 +3201,12 @@ export default function Home() {
               ["Yanit", commandCounts.waiting, "#F59E0B"],
               ["FYI", commandCounts.fyi, "#22C55E"],
             ].map(([label, value, color]) => (
-              <div key={label} className="ops-stat">
+              <Card key={label} size="sm" className="ops-stat">
                 <span className="ops-stat-value" style={{ color: String(color) }}>
                   {value}
                 </span>
                 <span className="ops-stat-label">{label}</span>
-              </div>
+              </Card>
             ))}
           </div>
 
@@ -3200,30 +3220,30 @@ export default function Home() {
               const selected = selectedCommandState === state;
 
               return (
-                <button
+                <Button
                   key={state}
                   type="button"
                   onClick={() => setSelectedCommandState(state)}
-                  className={`command-chip ${selected ? "is-selected" : ""}`}
+                  variant={selected ? "default" : "secondary"}
+                  size="sm"
+                  className="h-[38px] shrink-0 gap-2 rounded-[13px]"
                 >
                   <span>{label}</span>
                   <span>{count}</span>
-                </button>
+                </Button>
               );
             })}
           </div>
 
           <div className="no-scrollbar mt-4 flex gap-3 overflow-x-auto pb-2">
-            <button
+            <Button
               onClick={() => setSelectedChannelPackage("all")}
-              className={`inbox-chip flex h-[46px] shrink-0 items-center justify-center rounded-[16px] px-6 text-[16px] font-bold transition ${
-                effectiveSelectedChannelPackage === "all"
-                  ? "is-selected text-[#38A3FF]"
-                  : "text-[#B9C4DC]"
-              }`}
+              variant={effectiveSelectedChannelPackage === "all" ? "default" : "outline"}
+              size="lg"
+              className="h-[46px] shrink-0 rounded-[16px] px-6 text-[16px] font-bold"
             >
               Hepsi
-            </button>
+            </Button>
             {enabledChannels.map((channel) => {
               const isSelected = effectiveSelectedChannelPackage === channel.packageName;
               const theme = sourceThemeFor(channel.sourceApp);
@@ -3235,13 +3255,13 @@ export default function Home() {
               else if (channel.sourceApp === 'Facebook') textColor = "text-[#1877F2]";
 
               return (
-                <button
+                <Button
                   key={channel.packageName}
                   onClick={() => setSelectedChannelPackage(channel.packageName)}
                   title={sourceDisplayLabel(channel.sourceApp)}
-                  className={`inbox-chip flex h-[46px] shrink-0 items-center gap-2.5 rounded-[16px] px-4 text-[16px] font-bold transition ${
-                    isSelected ? "is-selected" : ""
-                  }`}
+                  variant={isSelected ? "default" : "outline"}
+                  size="lg"
+                  className="h-[46px] shrink-0 gap-2.5 rounded-[16px] px-4 text-[16px] font-bold"
                 >
                   <span className={`flex h-[24px] w-[24px] items-center justify-center rounded-full ${textColor}`}>
                     {channel.iconBase64 ? (
@@ -3251,7 +3271,7 @@ export default function Home() {
                     )}
                   </span>
                   <span className={textColor}>{channel.label}</span>
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -3477,15 +3497,18 @@ export default function Home() {
                 const sla = slaStateFor(message);
                 const signal = localSignalFor(message);
                 return (
-                  <article
+                  <Card
                     key={conversation.id}
                     onClick={() => setSelectedConversationId(conversation.id)}
                     data-source={conversation.sourceApp}
-                    className="message-card platform-card relative flex cursor-pointer items-center gap-2.5 px-3 py-2 transition active:scale-[0.99]"
+                    className="platform-card relative cursor-pointer p-3 transition active:scale-[0.99]"
                   >
-                    <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-[0_0_12px_rgba(255,255,255,0.05)] ${theme.accentClass}`}>
-                       <BrandIcon className="h-5 w-5" icon={icon} label={theme.label} />
-                    </div>
+                    <CardContent className="flex items-center gap-2.5 px-0">
+                    <Avatar className={`size-10 shrink-0 text-white ${theme.accentClass}`}>
+                      <AvatarFallback className={`text-white ${theme.accentClass}`}>
+                        <BrandIcon className="h-5 w-5" icon={icon} label={theme.label} />
+                      </AvatarFallback>
+                    </Avatar>
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
@@ -3502,37 +3525,41 @@ export default function Home() {
                           {message.messageText}
                         </p>
 
-                        <button
+                        <Button
                           type="button"
                           onClick={(event) => {
                             event.stopPropagation();
                             markConversationAsRead(conversation);
                           }}
-                          className="inline-flex h-6 min-w-8 shrink-0 items-center justify-center rounded-full bg-white px-1.5 text-[9px] font-black text-[#111318] transition active:scale-95"
+                          variant="secondary"
+                          size="xs"
+                          className="min-w-8 shrink-0 rounded-full px-1.5 text-[9px] font-black"
                         >
                           <span aria-hidden="true">OK</span>
                           <span className="sr-only">Okundu</span>
-                        </button>
+                        </Button>
                       </div>
 
                       <div className="mt-1 flex min-w-0 items-center gap-1 overflow-hidden">
-                        <span className={`command-badge is-${signal.state}`}>{commandStateLabels[signal.state]}</span>
-                        <span className={`sla-badge is-${sla.tone}`}>SLA {sla.label}</span>
+                        <Badge variant={signal.state === "now" ? "destructive" : "secondary"}>
+                          {commandStateLabels[signal.state]}
+                        </Badge>
+                        <Badge variant="outline">SLA {sla.label}</Badge>
                         {message.tags.slice(0, 2).map((tag) => (
-                          <span key={tag} className="tag-badge">{tag}</span>
+                          <Badge key={tag} variant="outline">{tag}</Badge>
                         ))}
                         <span className="compact-meta truncate">
                           {statusLabels[message.status]} · {priorityLabels[message.priority]} · Takip {formatFollowUpDate(message.followUpDate)}
                         </span>
                         {conversation.unreadCount > 1 ? (
-                          <span className={`ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-black text-white ${theme.accentClass}`}>
+                          <Badge className={`ml-auto ${theme.accentClass}`}>
                             {conversation.unreadCount}
-                          </span>
+                          </Badge>
                         ) : null}
                       </div>
 
                       <div className="mt-1 flex min-w-0 items-center gap-1">
-                        <span className="why-badge">Neden?</span>
+                        <Badge variant="ghost">Neden?</Badge>
                         <span className="compact-meta truncate">{signal.reason}</span>
                       </div>
 
@@ -3541,7 +3568,8 @@ export default function Home() {
                         <span className="work-badge">{responseAgeLabel(message.receivedAt)}</span>
                       </div>
                     </div>
-                  </article>
+                    </CardContent>
+                  </Card>
                 );
               })}
             </div>
