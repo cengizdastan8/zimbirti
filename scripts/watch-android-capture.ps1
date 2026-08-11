@@ -59,10 +59,12 @@ if (-not $deviceLine) {
     exit 1
 }
 
+$packageName = "com.pofuduk.mantar"
+$listenerComponent = "$packageName/com.karpuztost.makinesi.TekPanelNotificationListener"
 $listener = & $adb shell settings get secure enabled_notification_listeners
-$listenerEnabled = $listener -match "com\.tekpanel\.app/com\.tekpanel\.app\.TekPanelNotificationListener"
+$listenerEnabled = $listener -match [regex]::Escape($listenerComponent)
 
-Write-Host "TekPanel Android capture watcher"
+Write-Host "Pofuduk Mantar Android capture watcher"
 Write-Host "Device: $deviceLine"
 Write-Host "Notification listener: $(if ($listenerEnabled) { 'enabled' } else { 'disabled' })"
 Write-Host "Duration: $Seconds seconds"
@@ -73,7 +75,7 @@ $lastDisplaySignature = ""
 $lastQueueCount = -1
 
 while ((Get-Date) -lt $deadline) {
-    $xml = & $adb shell run-as com.tekpanel.app cat shared_prefs/tekpanel_capture_store.xml 2>$null
+    $xml = & $adb shell run-as $packageName cat shared_prefs/tekpanel_capture_store.xml 2>$null
     $xmlText = ($xml -join "`n")
 
     if ([string]::IsNullOrWhiteSpace($xmlText)) {

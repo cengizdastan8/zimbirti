@@ -1,23 +1,23 @@
 import { readFileSync } from "node:fs";
 
 const listener = readFileSync(
-  "android/app/src/main/java/com/tekpanel/app/TekPanelNotificationListener.java",
+  "android/app/src/main/java/com/karpuztost/makinesi/TekPanelNotificationListener.java",
   "utf8",
 );
 const store = readFileSync(
-  "android/app/src/main/java/com/tekpanel/app/TekPanelCaptureStore.java",
+  "android/app/src/main/java/com/karpuztost/makinesi/TekPanelCaptureStore.java",
   "utf8",
 );
 const plugin = readFileSync(
-  "android/app/src/main/java/com/tekpanel/app/TekPanelInboxPlugin.java",
+  "android/app/src/main/java/com/karpuztost/makinesi/TekPanelInboxPlugin.java",
   "utf8",
 );
 const channelStore = readFileSync(
-  "android/app/src/main/java/com/tekpanel/app/TekPanelChannelStore.java",
+  "android/app/src/main/java/com/karpuztost/makinesi/TekPanelChannelStore.java",
   "utf8",
 );
 const mainActivity = readFileSync(
-  "android/app/src/main/java/com/tekpanel/app/MainActivity.java",
+  "android/app/src/main/java/com/karpuztost/makinesi/MainActivity.java",
   "utf8",
 );
 const manifest = readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
