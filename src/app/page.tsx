@@ -66,6 +66,8 @@ type MessageStatus = "new" | "follow_up" | "replied" | "closed";
 
 type CommandState = "now" | "action" | "waiting" | "later" | "fyi";
 
+type InboxView = "inbox" | "important" | "pinned" | "snoozed" | "archived";
+
 type DigestMode = "smart" | "hourly" | "off";
 
 type InterruptBudget = "tight" | "normal" | "open";
@@ -111,6 +113,12 @@ type InboxMessage = {
   auditTrail: string[];
 
   customerId?: string;
+
+  isPinned: boolean;
+
+  snoozedUntil?: string;
+
+  archivedAt?: string;
 
 };
 
@@ -284,7 +292,7 @@ const PERMISSION_EXPERIMENT_VARIANT_KEY = "tekpanel:permissionExperimentVariant"
 
 const PERMISSION_EXPERIMENT_EVENTS_KEY = "tekpanel:permissionExperimentEvents";
 
-const COMMAND_STATE_FILTER_KEY = "tekpanel:commandStateFilter";
+const INBOX_VIEW_FILTER_KEY = "tekpanel:inboxViewFilter";
 
 const DIGEST_MODE_KEY = "tekpanel:digestMode";
 
@@ -925,6 +933,11 @@ const toCommandState = (value: unknown): CommandState | null =>
     ? (value as CommandState)
     : null;
 
+const toInboxView = (value: unknown): InboxView =>
+  ["important", "pinned", "snoozed", "archived"].includes(String(value))
+    ? (value as InboxView)
+    : "inbox";
+
 const toDigestMode = (value: unknown): DigestMode =>
   ["smart", "hourly", "off"].includes(String(value))
     ? (value as DigestMode)
@@ -944,6 +957,23 @@ const toPriority = (value: unknown): Priority =>
     ? (value as Priority)
 
     : "medium";
+
+const dateAfterDaysISO = (days: number) => {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return date.toISOString();
+};
+
+const isFutureSnooze = (message: InboxMessage, nowMs = Date.now()) => {
+  if (!message.snoozedUntil) {
+    return false;
+  }
+
+  const snoozedUntil = new Date(message.snoozedUntil).getTime();
+  return Number.isFinite(snoozedUntil) && snoozedUntil > nowMs;
+};
+
+const isArchived = (message: InboxMessage) => Boolean(message.archivedAt);
 
 const inferTags = (messageText: string) => {
   const normalized = messageText.toLocaleLowerCase("tr-TR");
@@ -1061,6 +1091,12 @@ const normalizeStoredMessage = (value: unknown): InboxMessage | null => {
 
         : item.customerId ?? buildCustomerId(sourceApp, senderName),
 
+    isPinned: item.isPinned === true,
+
+    snoozedUntil: item.snoozedUntil ? safeDateISO(item.snoozedUntil) : undefined,
+
+    archivedAt: item.archivedAt ? safeDateISO(item.archivedAt) : undefined,
+
   };
 
 };
@@ -1120,6 +1156,12 @@ const fromNativeMessage = (message: NativeCapturedMessage): InboxMessage | null 
     auditTrail: [`${formatDateTime(safeDateISO(message.receivedAt))}: Bildirim yakalandi`],
 
     customerId: buildCustomerId(sourceApp, senderName),
+
+    isPinned: false,
+
+    snoozedUntil: undefined,
+
+    archivedAt: undefined,
 
   };
 
@@ -1360,13 +1402,20 @@ const interruptBudgetLabels: Record<InterruptBudget, string> = {
   open: "Limitsiz",
 };
 
-const commandStateOptions: Array<CommandState | "all"> = [
-  "all",
-  "now",
-  "action",
-  "waiting",
-  "later",
-  "fyi",
+const inboxViewLabels: Record<InboxView, string> = {
+  inbox: "Gelen",
+  important: "Onemli",
+  pinned: "Yildizli",
+  snoozed: "Ertelenen",
+  archived: "Arsiv",
+};
+
+const inboxViewOptions: InboxView[] = [
+  "inbox",
+  "important",
+  "pinned",
+  "snoozed",
+  "archived",
 ];
 
 const localSignalFor = (message: InboxMessage) => {
@@ -1509,6 +1558,26 @@ const auditLabelForPatch = (patch: Partial<InboxMessage>) => {
     return `Takip: ${formatFollowUpDate(patch.followUpDate)}`;
   }
 
+  if (typeof patch.isPinned === "boolean") {
+    return patch.isPinned ? "Yildizlandi" : "Yildiz kaldirildi";
+  }
+
+  if (patch.snoozedUntil) {
+    return `Ertelendi: ${formatFollowUpDate(patch.snoozedUntil)}`;
+  }
+
+  if (patch.snoozedUntil === undefined && Object.prototype.hasOwnProperty.call(patch, "snoozedUntil")) {
+    return "Erteleme kaldirildi";
+  }
+
+  if (patch.archivedAt) {
+    return "Arsivlendi";
+  }
+
+  if (patch.archivedAt === undefined && Object.prototype.hasOwnProperty.call(patch, "archivedAt")) {
+    return "Arsivden cikarildi";
+  }
+
   if (typeof patch.notes === "string") {
     return "Ic not guncellendi";
   }
@@ -1540,9 +1609,7 @@ export default function Home() {
 
     useState<string>("all");
 
-  const [selectedCommandState, setSelectedCommandState] =
-
-    useState<CommandState | "all">("all");
+  const [selectedInboxView, setSelectedInboxView] = useState<InboxView>("inbox");
 
   const [digestMode, setDigestMode] = useState<DigestMode>("smart");
 
@@ -2204,7 +2271,7 @@ export default function Home() {
 
       setMessages(sortByNewest(readStoredMessages()));
 
-      setSelectedCommandState(toCommandState(localStorage.getItem(COMMAND_STATE_FILTER_KEY)) ?? "all");
+      setSelectedInboxView(toInboxView(localStorage.getItem(INBOX_VIEW_FILTER_KEY)));
 
       setDigestMode(toDigestMode(localStorage.getItem(DIGEST_MODE_KEY)));
 
@@ -2254,11 +2321,11 @@ export default function Home() {
 
     if (hasLoadedStorage.current) {
 
-      localStorage.setItem(COMMAND_STATE_FILTER_KEY, selectedCommandState);
+      localStorage.setItem(INBOX_VIEW_FILTER_KEY, selectedInboxView);
 
     }
 
-  }, [selectedCommandState]);
+  }, [selectedInboxView]);
 
   useEffect(() => {
 
@@ -2535,7 +2602,7 @@ export default function Home() {
 
   );
 
-  const visibleMessages = useMemo(() => {
+  const channelMessages = useMemo(() => {
 
     if (!selectedChannel) {
 
@@ -2561,21 +2628,44 @@ export default function Home() {
 
   }, [selectedChannel, sortedMessages]);
 
+  const visibleMessages = useMemo(() => {
+    const nowMs = now;
+
+    return channelMessages.filter((message) => {
+      const archived = isArchived(message);
+      const snoozed = isFutureSnooze(message, nowMs);
+      const signal = localSignalFor(message).state;
+
+      if (selectedInboxView === "archived") {
+        return archived;
+      }
+
+      if (selectedInboxView === "snoozed") {
+        return !archived && snoozed;
+      }
+
+      if (archived || snoozed) {
+        return false;
+      }
+
+      if (selectedInboxView === "pinned") {
+        return message.isPinned;
+      }
+
+      if (selectedInboxView === "important") {
+        return signal === "now" || signal === "action" || signal === "waiting";
+      }
+
+      return true;
+    });
+  }, [channelMessages, now, selectedInboxView]);
+
   const channelConversations = useMemo(
     () => groupMessagesIntoConversations(visibleMessages),
     [visibleMessages],
   );
 
-  const visibleConversations = useMemo(
-    () =>
-      selectedCommandState === "all"
-        ? channelConversations
-        : channelConversations.filter(
-            (conversation) =>
-              localSignalFor(conversation.latestMessage).state === selectedCommandState,
-          ),
-    [channelConversations, selectedCommandState],
-  );
+  const visibleConversations = channelConversations;
 
   const selectedConversation = useMemo(
     () =>
@@ -2587,6 +2677,54 @@ export default function Home() {
     [conversations, selectedConversationId],
   );
 
+  const triageMessages = useMemo(
+    () => channelMessages.filter((message) => !isArchived(message) && !isFutureSnooze(message, now)),
+    [channelMessages, now],
+  );
+
+  const triageConversations = useMemo(
+    () => groupMessagesIntoConversations(triageMessages),
+    [triageMessages],
+  );
+
+  const smartViewCounts = useMemo(() => {
+    const counts: Record<InboxView, number> = {
+      inbox: 0,
+      important: 0,
+      pinned: 0,
+      snoozed: 0,
+      archived: 0,
+    };
+
+    for (const message of channelMessages) {
+      const archived = isArchived(message);
+      const snoozed = isFutureSnooze(message, now);
+      const signal = localSignalFor(message).state;
+
+      if (archived) {
+        counts.archived += 1;
+        continue;
+      }
+
+      if (snoozed) {
+        counts.snoozed += 1;
+        continue;
+      }
+
+      counts.inbox += 1;
+
+      if (message.isPinned) {
+        counts.pinned += 1;
+      }
+
+      if (signal === "now" || signal === "action" || signal === "waiting") {
+        counts.important += 1;
+      }
+    }
+
+    return counts;
+  }, [channelMessages, now]);
+
   const commandCounts = useMemo(() => {
     const counts: Record<CommandState, number> = {
       now: 0,
@@ -2596,14 +2734,14 @@ export default function Home() {
       fyi: 0,
     };
 
-    for (const conversation of channelConversations) {
-      counts[localSignalFor(conversation.latestMessage).state] += 1;
+    for (const message of triageMessages) {
+      counts[localSignalFor(message).state] += 1;
     }
 
     return counts;
-  }, [channelConversations]);
+  }, [triageMessages]);
 
-  const unreadTotal = channelConversations.reduce(
+  const unreadTotal = triageConversations.reduce(
     (total, conversation) => total + conversation.unreadCount,
     0,
   );
@@ -2611,7 +2749,7 @@ export default function Home() {
   const attentionTotal =
     commandCounts.now + commandCounts.action + commandCounts.waiting;
 
-  const responseDebtConversations = channelConversations.filter((conversation) => {
+  const responseDebtConversations = triageConversations.filter((conversation) => {
     const state = localSignalFor(conversation.latestMessage).state;
     return (
       conversation.latestMessage.status !== "closed" &&
@@ -2620,11 +2758,11 @@ export default function Home() {
     );
   });
 
-  const unassignedTotal = channelConversations.filter(
+  const unassignedTotal = triageConversations.filter(
     (conversation) => conversation.latestMessage.assignee === "Atanmamis",
   ).length;
 
-  const slaRiskTotal = channelConversations.filter(
+  const slaRiskTotal = triageConversations.filter(
     (conversation) => slaStateFor(conversation.latestMessage).tone !== "ok",
   ).length;
 
@@ -3173,25 +3311,20 @@ export default function Home() {
           </Card>
 
           <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
-            {commandStateOptions.map((state) => {
-              const label = state === "all" ? "Hepsi" : commandStateLabels[state];
-              const count =
-                state === "all"
-                  ? channelConversations.length
-                  : commandCounts[state];
-              const selected = selectedCommandState === state;
+            {inboxViewOptions.map((view) => {
+              const selected = selectedInboxView === view;
 
               return (
                 <Button
-                  key={state}
+                  key={view}
                   type="button"
-                  onClick={() => setSelectedCommandState(state)}
+                  onClick={() => setSelectedInboxView(view)}
                   variant={selected ? "default" : "secondary"}
                   size="sm"
                   className="h-8 shrink-0 gap-1.5 rounded-full px-3 text-[12px]"
                 >
-                  <span>{label}</span>
-                  <span>{count}</span>
+                  <span>{inboxViewLabels[view]}</span>
+                  <span>{smartViewCounts[view]}</span>
                 </Button>
               );
             })}
@@ -3468,6 +3601,9 @@ export default function Home() {
                         <Badge variant={signal.state === "now" ? "destructive" : "secondary"}>
                           {commandStateLabels[signal.state]}
                         </Badge>
+                        {message.isPinned ? (
+                          <Badge variant="outline">Yildizli</Badge>
+                        ) : null}
                         {conversation.unreadCount > 1 ? (
                           <span className="compact-meta truncate">
                             {conversation.unreadCount} bildirim
@@ -3557,6 +3693,49 @@ export default function Home() {
 
             <div className="flex-1 space-y-3 overflow-y-auto px-5 pb-6">
               <section className="message-card space-y-3 p-4">
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateConversationMessages(selectedConversation, {
+                        isPinned: !selectedConversation.latestMessage.isPinned,
+                      })
+                    }
+                    className={`detail-chip ${selectedConversation.latestMessage.isPinned ? "is-on" : ""}`}
+                  >
+                    {selectedConversation.latestMessage.isPinned ? "Yildizli" : "Yildizla"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateConversationMessages(selectedConversation, {
+                        commandState: "waiting",
+                        snoozedUntil: isFutureSnooze(selectedConversation.latestMessage, now)
+                          ? undefined
+                          : dateAfterDaysISO(1),
+                        status: "follow_up",
+                      })
+                    }
+                    className={`detail-chip ${isFutureSnooze(selectedConversation.latestMessage, now) ? "is-on" : ""}`}
+                  >
+                    {isFutureSnooze(selectedConversation.latestMessage, now) ? "Uyandir" : "Ertele"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateConversationMessages(selectedConversation, {
+                        archivedAt: selectedConversation.latestMessage.archivedAt
+                          ? undefined
+                          : new Date().toISOString(),
+                        status: selectedConversation.latestMessage.archivedAt ? "new" : "closed",
+                      })
+                    }
+                    className={`detail-chip ${selectedConversation.latestMessage.archivedAt ? "is-on" : ""}`}
+                  >
+                    {selectedConversation.latestMessage.archivedAt ? "Cikar" : "Arsiv"}
+                  </button>
+                </div>
+
                 <div className="flex flex-wrap gap-2">
                   {assigneeOptions.map((assignee) => (
                     <button

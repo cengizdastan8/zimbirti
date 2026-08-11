@@ -208,10 +208,10 @@ async function main() {
     const initial = await evaluate(`({
       hasTitle: document.body.innerText.includes('TekPanel'),
       hasCommandCenter: document.body.innerText.includes('Gun ozeti') || document.body.innerText.includes('borc'),
-      hasCommandFilters: ['Simdi', 'Aksiyon', 'Yanit', 'Sonra', 'FYI'].every((label) => document.body.innerText.includes(label)),
+      hasSmartViews: ['Gelen', 'Onemli', 'Yildizli', 'Ertelenen', 'Arsiv'].every((label) => document.body.innerText.includes(label)),
       hasNoEmptyCopy: !document.body.innerText.includes('Bildirim bekleniyor') && !document.body.innerText.includes('WhatsApp, Instagram'),
       hasChannelButton: Boolean(document.querySelector('button[aria-label="Kanallari ayarla"]')),
-      hasAllFilter: (document.body.textContent || '').includes('Hepsi'),
+      hasInboxView: (document.body.textContent || '').includes('Gelen'),
       hasNoInputs: document.querySelectorAll('input, textarea, select').length === 0,
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
@@ -317,7 +317,7 @@ async function main() {
       hasNoMainSla: !document.body.innerText.includes('SLA'),
       hasNoMainReasonCopy: !document.body.innerText.includes('Neden?') && !document.body.innerText.includes('Soru iceriyor'),
       hasNoVisibleOkButton: !Array.from(document.querySelectorAll('button')).some((button) => (button.innerText || '').trim() === 'OK'),
-      hasAllFilter: (document.body.textContent || '').includes('Hepsi'),
+      hasInboxView: (document.body.textContent || '').includes('Gelen'),
       hasNoPackageText: !document.body.innerText.includes('com.whatsapp') && !document.body.innerText.includes('com.instagram.android'),
       hasNoInputs: document.querySelectorAll('input, textarea, select').length === 0,
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
@@ -360,21 +360,21 @@ async function main() {
 
     await evaluate(`Array.from(document.querySelectorAll('.bottom-nav button')).find((button) => (button.textContent || '').includes('Mesajlar'))?.click(); true`);
     await sleep(300);
-    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').trim() === 'Hepsi')?.click(); true`);
+    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').includes('Gelen'))?.click(); true`);
     await sleep(300);
 
-    const allFilter = await evaluate(`({
+    const inboxView = await evaluate(`({
       hasCem: document.body.innerText.includes('Cem Usta'),
       hasDerya: document.body.innerText.includes('Derya'),
       hasMurat: document.body.innerText.includes('Murat'),
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
 
-    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').includes('Aksiyon'))?.click(); true`);
+    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').includes('Onemli'))?.click(); true`);
     await sleep(300);
 
-    const actionFilter = await evaluate(`({
-      hasActionLabel: document.body.innerText.includes('Aksiyon'),
+    const importantView = await evaluate(`({
+      hasImportantLabel: document.body.innerText.includes('Onemli'),
       hasNoMainReasonCopy: !document.body.innerText.includes('Neden?') && !document.body.innerText.includes('Soru iceriyor'),
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
@@ -390,9 +390,9 @@ async function main() {
 
     await evaluate(`Array.from(document.querySelectorAll('.bottom-nav button')).find((button) => (button.textContent || '').includes('Mesajlar'))?.click(); true`);
     await sleep(300);
-    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').startsWith('Hepsi'))?.click(); true`);
+    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').includes('Gelen'))?.click(); true`);
     await sleep(200);
-    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').trim() === 'Hepsi')?.click(); true`);
+    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').includes('Gelen'))?.click(); true`);
     await sleep(200);
 
     await evaluate(`document.querySelector('[data-source] button')?.click(); true`);
@@ -434,8 +434,8 @@ async function main() {
     const result = {
       afterClear,
       afterRead,
-      allFilter,
-      actionFilter,
+      inboxView,
+      importantView,
       channelPanel,
       channelToggle,
       corruptedStorageFallback,
@@ -450,10 +450,10 @@ async function main() {
     const assertions = [
       initial.hasTitle,
       initial.hasCommandCenter,
-      initial.hasCommandFilters,
+      initial.hasSmartViews,
       initial.hasNoEmptyCopy,
       initial.hasChannelButton,
-      initial.hasAllFilter,
+      initial.hasInboxView,
       initial.hasNoInputs,
       initial.hasNoOverflow,
       channelPanel.hasTitle,
@@ -479,7 +479,7 @@ async function main() {
       seeded.hasNoMainSla,
       seeded.hasNoMainReasonCopy,
       seeded.hasNoVisibleOkButton,
-      seeded.hasAllFilter,
+      seeded.hasInboxView,
       seeded.hasNoPackageText,
       seeded.hasNoInputs,
       seeded.hasNoOverflow,
@@ -493,13 +493,13 @@ async function main() {
       afterWorkflowEdit.priority === "high",
       afterWorkflowEdit.notes === "Fiyat sorulacak",
       afterWorkflowEdit.hasNoOverflow,
-      allFilter.hasCem,
-      allFilter.hasDerya,
-      allFilter.hasMurat,
-      allFilter.hasNoOverflow,
-      actionFilter.hasActionLabel,
-      actionFilter.hasNoMainReasonCopy,
-      actionFilter.hasNoOverflow,
+      inboxView.hasCem,
+      inboxView.hasDerya,
+      inboxView.hasMurat,
+      inboxView.hasNoOverflow,
+      importantView.hasImportantLabel,
+      importantView.hasNoMainReasonCopy,
+      importantView.hasNoOverflow,
       settingsCommandCenter.hasDigest,
       settingsCommandCenter.hasInterruptBudget,
       settingsCommandCenter.hasNoOverflow,

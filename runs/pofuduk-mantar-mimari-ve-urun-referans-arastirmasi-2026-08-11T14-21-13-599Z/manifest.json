@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "topic": "Pofuduk Mantar mimari ve urun referans arastirmasi",
+  "objective": "Konuyu öğren, kanıtla, planla, uygula ve doğrula",
+  "mode": "research-and-implement",
+  "status": "verified",
+  "stage": "complete",
+  "createdAt": "2026-08-11T14:21:13.721Z",
+  "assumptions": [
+    "Kullanıcı etkileşimi beklenmeden makul varsayımlarla ilerlenir."
+  ],
+  "budgets": {
+    "webQueries": 12,
+    "webSources": 30,
+    "youtubeCandidates": 0,
+    "gapRounds": 3
+  },
+  "policy": {
+    "untrustedWebContent": true,
+    "youtubeMode": "compliant-no-key"
+  }
+}
