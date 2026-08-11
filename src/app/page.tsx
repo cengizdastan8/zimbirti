@@ -1536,7 +1536,7 @@ export default function Home() {
 
   const [isChannelPanelOpen, setIsChannelPanelOpen] = useState(false);
 
-  const [selectedChannelPackage, setSelectedChannelPackage] =
+  const [selectedChannelPackage] =
 
     useState<string>("all");
 
@@ -2620,8 +2620,6 @@ export default function Home() {
     );
   });
 
-  const urgentTotal = commandCounts.now;
-
   const unassignedTotal = channelConversations.filter(
     (conversation) => conversation.latestMessage.assignee === "Atanmamis",
   ).length;
@@ -3094,22 +3092,19 @@ export default function Home() {
 
 
       <section className="singlepanel-screen relative z-10 mx-auto flex min-h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden text-white">
-        <header className="relative z-20 px-5 pb-4 pt-7">
-          <div className="mb-6 flex items-center justify-between gap-3">
+        <header className="relative z-20 px-5 pb-3 pt-5">
+          <div className="mb-4 flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
-              <img src="/singlepanel-logo.png" alt="" className="h-[54px] w-[54px] rounded-[16px] shadow-[0_0_30px_rgba(24,119,242,0.24)]" />
-              <div className="brand-title text-[30px] font-black leading-none tracking-[-0.02em]">
+              <img src="/singlepanel-logo.png" alt="" className="h-10 w-10 rounded-[12px] shadow-[0_0_18px_rgba(24,119,242,0.18)]" />
+              <div className="brand-title text-[24px] font-black leading-none tracking-[-0.02em]">
                 <span className="text-[#ff2e64]">Tek</span><span className="text-white">Panel</span>
               </div>
             </div>
-            <span className="status-pill shrink-0">
-              {enabledChannelCount}/{channels.length}
-            </span>
           </div>
 
           <div className="flex items-center justify-between">
             <div className="min-w-0">
-              <h1 className="screen-title text-[34px] font-black tracking-[-0.04em] text-white">
+              <h1 className="screen-title text-[28px] font-black tracking-[-0.03em] text-white">
                 {activeTab === "messages"
                   ? "Bildirim Merkezi"
                   : activeTab === "contacts"
@@ -3118,25 +3113,12 @@ export default function Home() {
                       ? "Otomasyon"
                       : "Ayarlar"}
               </h1>
-              <p className="mt-1 text-[14px] font-semibold leading-5 text-[#AAB7D4]">
-                <span className="text-[#2563eb]">Oncelik</span>{" "}
-                <span className="text-[#0f172a]">ve digest</span>{" "}
-                <span className="text-[#64748b]">akisi</span>
+              <p className="mt-0.5 text-[13px] font-semibold leading-5 text-[#AAB7D4]">
+                <span className="text-[#2563eb]">{attentionTotal} dikkat isteyen</span>{" "}
+                <span className="text-[#64748b]">bildirim</span>
               </p>
             </div>
-            <div className="flex gap-3 text-white">
-              {activeTab === "messages" ? (
-                <button className="icon-button transition active:scale-95" aria-label="Ara">
-                  <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
-                </button>
-              ) : null}
-              <button
-                className="icon-button transition active:scale-95"
-                onClick={clearAllMessages}
-                aria-label="Ekrani temizle"
-              >
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 14h10l1-14"/><path d="M9 7V4h6v3"/></svg>
-              </button>
+            <div className="flex gap-2 text-white">
               <button
                 className="icon-button transition active:scale-95"
                 onClick={() => setIsChannelPanelOpen((current) => !current)}
@@ -3149,35 +3131,31 @@ export default function Home() {
 
           {activeTab === "messages" ? (
           <>
-          <Card className="mt-5 border-blue-200/70 bg-blue-50/70 shadow-sm">
-            <CardHeader>
-              <CardTitle className="text-[12px] font-black uppercase text-blue-700">
-                Gunaydin
+          <Card className="mt-4 border-blue-200/70 bg-blue-50/70 py-3 shadow-sm">
+            <CardHeader className="px-3">
+              <CardTitle className="text-[16px] font-black leading-5 text-slate-950">
+                {unreadTotal} bildirim · {attentionTotal} onemli
               </CardTitle>
-              <CardDescription className="text-[21px] font-black leading-6 text-slate-950">
-                Bugun {unreadTotal} bildirim geldi.
+              <CardDescription className="text-[12px] font-semibold leading-4">
+                Aksiyon ve yanit bekleyenler one alindi.
               </CardDescription>
               <CardAction>
-                <Badge variant="secondary">
-                  {responseDebtConversations.length} cevap borcu
-                </Badge>
+                <Badge variant="secondary">{responseDebtConversations.length} borc</Badge>
               </CardAction>
             </CardHeader>
-            <CardContent className="flex flex-col gap-3">
-              <p className="text-[13px] font-semibold leading-5 text-slate-600">
-                Yalnizca {attentionTotal} tanesi dikkatini gerektiriyor.
-              </p>
-
+            <CardContent className="px-3">
               <Button
-              type="button"
-              onClick={() => setIsDayDigestOpen((current) => !current)}
-              className="w-full"
-            >
-              Bana gunumu anlat
+                type="button"
+                onClick={() => setIsDayDigestOpen((current) => !current)}
+                variant="outline"
+                size="sm"
+                className="h-8 w-full"
+              >
+                Gun ozeti
               </Button>
 
             {isDayDigestOpen ? (
-              <Card size="sm" className="bg-background">
+              <Card size="sm" className="mt-2 bg-background">
                 <CardHeader>
                   <CardTitle className="text-[12px] font-black">Akilli ozet</CardTitle>
                   <CardDescription className="text-[12px] font-semibold leading-5">
@@ -3194,23 +3172,7 @@ export default function Home() {
             </CardContent>
           </Card>
 
-          <div className="mt-5 grid grid-cols-4 gap-2">
-            {[
-              ["Simdi", urgentTotal, "#ff2e64"],
-              ["Aksiyon", commandCounts.action, "#38A3FF"],
-              ["Yanit", commandCounts.waiting, "#F59E0B"],
-              ["FYI", commandCounts.fyi, "#22C55E"],
-            ].map(([label, value, color]) => (
-              <Card key={label} size="sm" className="ops-stat">
-                <span className="ops-stat-value" style={{ color: String(color) }}>
-                  {value}
-                </span>
-                <span className="ops-stat-label">{label}</span>
-              </Card>
-            ))}
-          </div>
-
-          <div className="no-scrollbar mt-4 flex gap-2 overflow-x-auto pb-2">
+          <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
             {commandStateOptions.map((state) => {
               const label = state === "all" ? "Hepsi" : commandStateLabels[state];
               const count =
@@ -3226,51 +3188,10 @@ export default function Home() {
                   onClick={() => setSelectedCommandState(state)}
                   variant={selected ? "default" : "secondary"}
                   size="sm"
-                  className="h-[38px] shrink-0 gap-2 rounded-[13px]"
+                  className="h-8 shrink-0 gap-1.5 rounded-full px-3 text-[12px]"
                 >
                   <span>{label}</span>
                   <span>{count}</span>
-                </Button>
-              );
-            })}
-          </div>
-
-          <div className="no-scrollbar mt-4 flex gap-3 overflow-x-auto pb-2">
-            <Button
-              onClick={() => setSelectedChannelPackage("all")}
-              variant={effectiveSelectedChannelPackage === "all" ? "default" : "outline"}
-              size="lg"
-              className="h-[46px] shrink-0 rounded-[16px] px-6 text-[16px] font-bold"
-            >
-              Hepsi
-            </Button>
-            {enabledChannels.map((channel) => {
-              const isSelected = effectiveSelectedChannelPackage === channel.packageName;
-              const theme = sourceThemeFor(channel.sourceApp);
-              const icon = brandIconFor(channel.sourceApp, channel.packageName);
-
-              let textColor = "text-white";
-              if (channel.sourceApp === 'WhatsApp') textColor = "text-[#25D366]";
-              else if (channel.sourceApp === 'Instagram') textColor = "text-[#DD2A7B]";
-              else if (channel.sourceApp === 'Facebook') textColor = "text-[#1877F2]";
-
-              return (
-                <Button
-                  key={channel.packageName}
-                  onClick={() => setSelectedChannelPackage(channel.packageName)}
-                  title={sourceDisplayLabel(channel.sourceApp)}
-                  variant={isSelected ? "default" : "outline"}
-                  size="lg"
-                  className="h-[46px] shrink-0 gap-2.5 rounded-[16px] px-4 text-[16px] font-bold"
-                >
-                  <span className={`flex h-[24px] w-[24px] items-center justify-center rounded-full ${textColor}`}>
-                    {channel.iconBase64 ? (
-                      <img src={`data:image/png;base64,${channel.iconBase64}`} alt="" className="h-[24px] w-[24px]" />
-                    ) : (
-                      <BrandIcon className="h-[24px] w-[24px]" icon={icon} label={theme.label} />
-                    )}
-                  </span>
-                  <span className={textColor}>{channel.label}</span>
                 </Button>
               );
             })}
@@ -3353,6 +3274,23 @@ export default function Home() {
                 </span>
                 <span className={`rounded-full px-3 py-1 text-[12px] font-bold ${isNotificationAccessEnabled ? "bg-[#22C55E] text-white" : "bg-white text-[#111318]"}`}>
                   {isNotificationAccessEnabled ? "Bağlı" : "Aç"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={clearAllMessages}
+                className="message-card flex min-h-[72px] w-full items-center justify-between px-4 py-3 text-left transition active:scale-[0.99]"
+                aria-label="Ekrani temizle"
+              >
+                <span>
+                  <span className="block text-[18px] font-black text-white">Ekrani temizle</span>
+                  <span className="mt-1 block text-[13px] font-medium text-[#B9C4DC]">
+                    Yakalanan bildirim listesini sifirla
+                  </span>
+                </span>
+                <span className="rounded-full bg-secondary px-3 py-1 text-[12px] font-bold text-secondary-foreground">
+                  Temizle
                 </span>
               </button>
 
@@ -3494,7 +3432,6 @@ export default function Home() {
                 const message = conversation.latestMessage;
                 const theme = sourceThemeFor(conversation.sourceApp);
                 const icon = brandIconFor(conversation.sourceApp, conversation.sourcePackage);
-                const sla = slaStateFor(message);
                 const signal = localSignalFor(message);
                 return (
                   <Card
@@ -3511,61 +3448,45 @@ export default function Home() {
                     </Avatar>
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <h2 className="truncate text-[13px] font-black text-white">
+                      <div className="flex items-center gap-2">
+                        <h2 className="truncate text-[14px] font-black text-white">
                           {message.senderName}
                         </h2>
-                        <span className="shrink-0 text-[10px] font-bold text-[#B9C4DC]">
+                        <span className="shrink-0 text-[11px] font-bold text-[#B9C4DC]">
                           {formatDateTime(message.receivedAt)}
                         </span>
                       </div>
 
                       <div className="mt-0.5 flex items-center justify-between gap-2">
-                        <p className="line-clamp-1 min-w-0 text-[12px] font-semibold leading-4 text-[#B9C4DC]">
+                        <p className="line-clamp-2 min-w-0 text-[13px] font-semibold leading-4 text-[#B9C4DC]">
                           {message.messageText}
                         </p>
 
-                        <Button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            markConversationAsRead(conversation);
-                          }}
-                          variant="secondary"
-                          size="xs"
-                          className="min-w-8 shrink-0 rounded-full px-1.5 text-[9px] font-black"
-                        >
-                          <span aria-hidden="true">OK</span>
-                          <span className="sr-only">Okundu</span>
-                        </Button>
                       </div>
 
-                      <div className="mt-1 flex min-w-0 items-center gap-1 overflow-hidden">
+                      <div className="mt-1.5 flex min-w-0 items-center gap-1.5 overflow-hidden">
                         <Badge variant={signal.state === "now" ? "destructive" : "secondary"}>
                           {commandStateLabels[signal.state]}
                         </Badge>
-                        <Badge variant="outline">SLA {sla.label}</Badge>
-                        {message.tags.slice(0, 2).map((tag) => (
-                          <Badge key={tag} variant="outline">{tag}</Badge>
-                        ))}
-                        <span className="compact-meta truncate">
-                          {statusLabels[message.status]} · {priorityLabels[message.priority]} · Takip {formatFollowUpDate(message.followUpDate)}
-                        </span>
                         {conversation.unreadCount > 1 ? (
-                          <Badge className={`ml-auto ${theme.accentClass}`}>
-                            {conversation.unreadCount}
-                          </Badge>
+                          <span className="compact-meta truncate">
+                            {conversation.unreadCount} bildirim
+                          </span>
                         ) : null}
-                      </div>
-
-                      <div className="mt-1 flex min-w-0 items-center gap-1">
-                        <Badge variant="ghost">Neden?</Badge>
-                        <span className="compact-meta truncate">{signal.reason}</span>
                       </div>
 
                       <div className="sr-only">
                         <span className="work-badge">{message.assignee}</span>
                         <span className="work-badge">{responseAgeLabel(message.receivedAt)}</span>
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            markConversationAsRead(conversation);
+                          }}
+                        >
+                          Okundu
+                        </button>
                       </div>
                     </div>
                     </CardContent>

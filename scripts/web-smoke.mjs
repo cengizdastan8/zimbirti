@@ -207,11 +207,10 @@ async function main() {
 
     const initial = await evaluate(`({
       hasTitle: document.body.innerText.includes('TekPanel'),
-      hasCommandCenter: document.body.innerText.includes('Bana gunumu anlat') || document.body.innerText.includes('cevap borcu'),
+      hasCommandCenter: document.body.innerText.includes('Gun ozeti') || document.body.innerText.includes('borc'),
       hasCommandFilters: ['Simdi', 'Aksiyon', 'Yanit', 'Sonra', 'FYI'].every((label) => document.body.innerText.includes(label)),
       hasNoEmptyCopy: !document.body.innerText.includes('Bildirim bekleniyor') && !document.body.innerText.includes('WhatsApp, Instagram'),
       hasChannelButton: Boolean(document.querySelector('button[aria-label="Kanallari ayarla"]')),
-      hasClearButton: Boolean(document.querySelector('button[aria-label="Ekrani temizle"]')),
       hasAllFilter: (document.body.textContent || '').includes('Hepsi'),
       hasNoInputs: document.querySelectorAll('input, textarea, select').length === 0,
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
@@ -314,9 +313,10 @@ async function main() {
       hasCem: document.body.innerText.includes('Cem Usta') && document.body.innerText.includes('Randevu var mi?'),
       hasDerya: document.body.innerText.includes('Derya') && document.body.innerText.includes('Fiyat alabilir miyim?'),
       hasMurat: document.body.innerText.includes('Murat') && document.body.innerText.includes('Adres nerede?'),
-      hasOkunduButton: Array.from(document.querySelectorAll('button')).some((button) => (button.textContent || '').includes('Okundu')),
-      hasWorkflowBadges: document.body.innerText.includes('Normal') && document.body.innerText.includes('Takip'),
-      hasCommandBadges: document.body.innerText.includes('Neden?') && document.body.innerText.includes('Soru iceriyor'),
+      hasReadableRows: document.querySelectorAll('[data-source]').length === 3,
+      hasNoMainSla: !document.body.innerText.includes('SLA'),
+      hasNoMainReasonCopy: !document.body.innerText.includes('Neden?') && !document.body.innerText.includes('Soru iceriyor'),
+      hasNoVisibleOkButton: !Array.from(document.querySelectorAll('button')).some((button) => (button.innerText || '').trim() === 'OK'),
       hasAllFilter: (document.body.textContent || '').includes('Hepsi'),
       hasNoPackageText: !document.body.innerText.includes('com.whatsapp') && !document.body.innerText.includes('com.instagram.android'),
       hasNoInputs: document.querySelectorAll('input, textarea, select').length === 0,
@@ -338,7 +338,7 @@ async function main() {
       return {
         hasStatusControls: document.body.innerText.includes('Acik') && document.body.innerText.includes('Kapandi'),
         hasCommandControls: Array.from(document.querySelectorAll('button')).some((button) => (button.textContent || '').trim() === 'Simdi'),
-        hasReasonPanel: document.body.innerText.includes('Neden?') && document.body.innerText.includes('Soru iceriyor'),
+        hasReasonPanel: Boolean(document.querySelector('.reason-panel')),
         hasQuickReplies: document.body.innerText.includes('Hazir cevaplar') && document.body.innerText.includes('Kisa sure icinde'),
         hasNote: Boolean(note),
         hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
@@ -358,16 +358,8 @@ async function main() {
       };
     })()`);
 
-    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').includes('Instagram'))?.click(); true`);
+    await evaluate(`Array.from(document.querySelectorAll('.bottom-nav button')).find((button) => (button.textContent || '').includes('Mesajlar'))?.click(); true`);
     await sleep(300);
-
-    const instagramFilter = await evaluate(`({
-      hasDerya: document.body.innerText.includes('Derya') && document.body.innerText.includes('Fiyat alabilir miyim?'),
-      hasNoCem: !document.body.innerText.includes('Cem Usta'),
-      hasNoMurat: !document.body.innerText.includes('Murat'),
-      hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
-    })`);
-
     await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').trim() === 'Hepsi')?.click(); true`);
     await sleep(300);
 
@@ -383,7 +375,7 @@ async function main() {
 
     const actionFilter = await evaluate(`({
       hasActionLabel: document.body.innerText.includes('Aksiyon'),
-      hasQuestionReason: document.body.innerText.includes('Soru iceriyor') || document.body.innerText.includes('Aksiyon kelimesi'),
+      hasNoMainReasonCopy: !document.body.innerText.includes('Neden?') && !document.body.innerText.includes('Soru iceriyor'),
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
 
@@ -414,6 +406,8 @@ async function main() {
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
 
+    await evaluate(`Array.from(document.querySelectorAll('.bottom-nav button')).find((button) => (button.textContent || '').includes('Ayarlar'))?.click(); true`);
+    await sleep(300);
     await evaluate(`window.confirm = () => true; document.querySelector('button[aria-label="Ekrani temizle"]')?.click(); true`);
     await sleep(500);
     await reloadPage();
@@ -449,7 +443,6 @@ async function main() {
       enableAllChannels,
       afterWorkflowEdit,
       initial,
-      instagramFilter,
       settingsCommandCenter,
       seeded,
     };
@@ -460,7 +453,6 @@ async function main() {
       initial.hasCommandFilters,
       initial.hasNoEmptyCopy,
       initial.hasChannelButton,
-      initial.hasClearButton,
       initial.hasAllFilter,
       initial.hasNoInputs,
       initial.hasNoOverflow,
@@ -483,9 +475,10 @@ async function main() {
       seeded.hasCem,
       seeded.hasDerya,
       seeded.hasMurat,
-      seeded.hasOkunduButton,
-      seeded.hasWorkflowBadges,
-      seeded.hasCommandBadges,
+      seeded.hasReadableRows,
+      seeded.hasNoMainSla,
+      seeded.hasNoMainReasonCopy,
+      seeded.hasNoVisibleOkButton,
       seeded.hasAllFilter,
       seeded.hasNoPackageText,
       seeded.hasNoInputs,
@@ -500,16 +493,12 @@ async function main() {
       afterWorkflowEdit.priority === "high",
       afterWorkflowEdit.notes === "Fiyat sorulacak",
       afterWorkflowEdit.hasNoOverflow,
-      instagramFilter.hasDerya,
-      instagramFilter.hasNoCem,
-      instagramFilter.hasNoMurat,
-      instagramFilter.hasNoOverflow,
       allFilter.hasCem,
       allFilter.hasDerya,
       allFilter.hasMurat,
       allFilter.hasNoOverflow,
       actionFilter.hasActionLabel,
-      actionFilter.hasQuestionReason,
+      actionFilter.hasNoMainReasonCopy,
       actionFilter.hasNoOverflow,
       settingsCommandCenter.hasDigest,
       settingsCommandCenter.hasInterruptBudget,
