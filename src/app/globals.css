@@ -992,3 +992,721 @@ button {
     @apply font-sans;
   }
 }
+
+/* Yumurtiko screen mirror for Pofuduk Mantar. */
+.yum-shell {
+  min-height: 100dvh;
+  background: #000;
+  color: #f5f5f6;
+}
+
+.yum-screen {
+  position: relative;
+  display: flex;
+  min-height: 100dvh;
+  width: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  background: #050709;
+  color: #f5f5f6;
+}
+
+.yum-page-header {
+  display: flex;
+  min-height: 102px;
+  flex: 0 0 auto;
+  align-items: flex-end;
+  gap: 12px;
+  border-bottom: 1px solid #191d23;
+  padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 22px max(20px, env(safe-area-inset-left));
+}
+
+.yum-page-header h1 {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+.yum-page-header h1 span {
+  color: #f5f5f6;
+}
+
+.yum-page-header h1 strong {
+  color: #1f7df0;
+  font-weight: inherit;
+}
+
+.yum-unread-pill {
+  display: grid;
+  min-width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 13px;
+  background: #e82769;
+  padding: 0 10px;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.yum-page-content {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding-bottom: calc(92px + env(safe-area-inset-bottom));
+}
+
+.yum-search {
+  display: flex;
+  height: 52px;
+  align-items: center;
+  gap: 12px;
+  margin: 18px max(20px, env(safe-area-inset-right)) 12px max(20px, env(safe-area-inset-left));
+  border: 1px solid #242a33;
+  border-radius: 14px;
+  background: #10131a;
+  padding: 0 16px;
+  color: #777b84;
+}
+
+.yum-search input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #f5f5f6;
+  font-size: 17px;
+  letter-spacing: 0;
+}
+
+.yum-search input::placeholder {
+  color: #777b84;
+}
+
+.yum-channel-filters {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 0 max(20px, env(safe-area-inset-right)) 14px max(20px, env(safe-area-inset-left));
+  scrollbar-width: none;
+}
+
+.yum-channel-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.yum-channel-filters button {
+  min-height: 42px;
+  flex: 0 0 auto;
+  border: 1px solid #252b34;
+  border-radius: 12px;
+  background: #10131a;
+  padding: 0 18px;
+  color: #a7a9ae;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.yum-channel-filters button.is-active {
+  border-color: #1f7df0;
+  background: #1f7df0;
+  color: #fff;
+}
+
+.yum-conversation-list {
+  border-top: 1px solid #0d1015;
+}
+
+.yum-conversation-row {
+  display: grid;
+  width: 100%;
+  min-height: 96px;
+  grid-template-columns: 50px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  border: 0;
+  border-bottom: 1px solid #20242a;
+  background: #090c0f;
+  padding: 14px max(20px, env(safe-area-inset-right)) 14px max(20px, env(safe-area-inset-left));
+  color: inherit;
+  text-align: left;
+}
+
+.yum-conversation-row:active {
+  background: #101319;
+}
+
+.yum-avatar,
+.yum-channel-icon {
+  display: grid;
+  place-items: center;
+  background: #14202b;
+  color: #1f7df0;
+  font-weight: 750;
+}
+
+.yum-avatar {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  font-size: 20px;
+}
+
+.yum-row-copy {
+  display: block;
+  min-width: 0;
+}
+
+.yum-row-copy > strong {
+  display: block;
+  overflow: hidden;
+  color: #f5f5f6;
+  font-size: 18px;
+  font-weight: 750;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yum-row-copy > span {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.yum-source-badge {
+  display: inline-flex;
+  min-height: 23px;
+  flex: 0 0 auto;
+  align-items: center;
+  border-radius: 6px;
+  background: rgba(31, 125, 240, 0.14);
+  padding: 0 8px;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 650;
+}
+
+.yum-preview {
+  overflow: hidden;
+  color: #92949a;
+  font-size: 15px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yum-row-meta {
+  display: flex;
+  min-width: 54px;
+  align-self: stretch;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+
+.yum-row-meta time,
+.yum-priority-list time {
+  color: #6e7076;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.yum-row-meta b {
+  display: grid;
+  min-width: 23px;
+  height: 23px;
+  place-items: center;
+  border-radius: 8px;
+  background: #25d66f;
+  padding: 0 6px;
+  color: #fff;
+  font-size: 13px;
+}
+
+.yum-bottom-nav {
+  position: absolute;
+  z-index: 20;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  min-height: calc(92px + env(safe-area-inset-bottom));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid #1a1e24;
+  background: #050709;
+  padding: 9px max(14px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(14px, env(safe-area-inset-left));
+}
+
+.yum-bottom-nav button {
+  display: flex;
+  min-width: 0;
+  min-height: 68px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 7px;
+  border: 0;
+  background: transparent;
+  color: #6f7278;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.yum-bottom-nav button.is-active {
+  color: #1f83fa;
+}
+
+.yum-stats-view,
+.yum-channels-view {
+  padding: 18px max(20px, env(safe-area-inset-right)) 24px max(20px, env(safe-area-inset-left));
+}
+
+.yum-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.yum-stat-grid article {
+  display: flex;
+  min-height: 116px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  border: 1px solid #252b34;
+  border-radius: 14px;
+  background: #10131a;
+}
+
+.yum-stat-grid strong {
+  font-size: 32px;
+  font-weight: 750;
+  line-height: 1;
+}
+
+.yum-stat-grid span {
+  margin-top: 16px;
+  color: #777a80;
+  font-size: 15px;
+}
+
+.yum-stat-grid .is-pink {
+  color: #e82769;
+}
+
+.yum-stat-grid .is-green {
+  color: #22d36b;
+}
+
+.yum-stat-grid .is-blue {
+  color: #1f7df0;
+}
+
+.yum-section-label {
+  margin: 26px 0 12px;
+  color: #707278;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+.yum-priority-list,
+.yum-channel-list {
+  overflow: hidden;
+  border: 1px solid #252b34;
+  border-radius: 14px;
+  background: #10131a;
+}
+
+.yum-priority-list button {
+  display: grid;
+  width: 100%;
+  min-height: 78px;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  border: 0;
+  border-bottom: 1px solid #252b34;
+  background: transparent;
+  padding: 13px 18px;
+  color: inherit;
+  text-align: left;
+}
+
+.yum-priority-list button:last-child {
+  border-bottom: 0;
+}
+
+.yum-priority-list i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e82769;
+}
+
+.yum-priority-list span,
+.yum-priority-list strong,
+.yum-priority-list small {
+  display: block;
+  min-width: 0;
+}
+
+.yum-priority-list strong {
+  overflow: hidden;
+  font-size: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yum-priority-list small {
+  overflow: hidden;
+  margin-top: 5px;
+  color: #72757b;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yum-channel-row {
+  display: grid;
+  width: 100%;
+  min-height: 82px;
+  grid-template-columns: 46px minmax(0, 1fr) 54px;
+  align-items: center;
+  gap: 14px;
+  border: 0;
+  border-bottom: 1px solid #252b34;
+  background: transparent;
+  padding: 13px 18px;
+  color: inherit;
+  text-align: left;
+}
+
+.yum-channel-row:last-child {
+  border-bottom: 0;
+}
+
+.yum-channel-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  font-size: 17px;
+}
+
+.yum-channel-copy strong,
+.yum-channel-copy small {
+  display: block;
+}
+
+.yum-channel-copy strong {
+  overflow: hidden;
+  font-size: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yum-channel-copy small {
+  margin-top: 5px;
+  font-size: 14px;
+}
+
+.yum-switch {
+  display: flex;
+  width: 52px;
+  height: 30px;
+  align-items: center;
+  justify-content: flex-start;
+  border-radius: 999px;
+  background: #30343b;
+  padding: 3px;
+}
+
+.yum-switch i {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #f5f5f6;
+}
+
+.yum-switch[data-on="true"] {
+  justify-content: flex-end;
+  background: #1f7df0;
+}
+
+.yum-switch-whatsapp[data-on="true"] {
+  background: #25d66f;
+}
+
+.yum-switch-instagram[data-on="true"] {
+  background: #e82769;
+}
+
+.yum-scan-button,
+.yum-access-button {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 12px;
+  border: 1px solid #252b34;
+  border-radius: 12px;
+  background: #10131a;
+  color: #f5f5f6;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.yum-access-button {
+  border-color: #1f7df0;
+  background: #1f7df0;
+}
+
+.yum-detail-screen {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  background: #050709;
+}
+
+.yum-detail-header {
+  display: grid;
+  min-height: 126px;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 1px solid #1a1e24;
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 20px max(20px, env(safe-area-inset-left));
+}
+
+.yum-back-button {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border: 0;
+  border-radius: 13px;
+  background: #10131a;
+  color: #f5f5f6;
+}
+
+.yum-detail-identity {
+  min-width: 0;
+}
+
+.yum-detail-identity h1 {
+  overflow: hidden;
+  margin: 0;
+  font-size: 24px;
+  font-weight: 780;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yum-detail-identity p {
+  margin: 7px 0 0;
+  font-size: 16px;
+}
+
+.yum-status-select {
+  min-width: 112px;
+  height: 48px;
+  border: 1px solid #252b34;
+  border-radius: 13px;
+  outline: 0;
+  background: #10131a;
+  padding: 0 13px;
+  color: #e82769;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.yum-status-select option {
+  background: #10131a;
+  color: #f5f5f6;
+}
+
+.yum-detail-content {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 max(20px, env(safe-area-inset-right)) 112px max(20px, env(safe-area-inset-left));
+}
+
+.yum-quick-replies {
+  display: grid;
+  gap: 8px;
+}
+
+.yum-quick-replies button {
+  width: 100%;
+  min-height: 52px;
+  border: 1px solid #252b34;
+  border-radius: 12px;
+  background: #10131a;
+  padding: 12px 16px;
+  color: #a7a9ae;
+  font-size: 16px;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.yum-message-history {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.yum-message-history article {
+  border-left: 3px solid #1f7df0;
+  background: #0c0f14;
+  padding: 11px 14px;
+}
+
+.yum-message-history span {
+  color: #686b72;
+  font-size: 11px;
+}
+
+.yum-message-history p {
+  margin: 5px 0 0;
+  color: #d9dade;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.yum-composer {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px;
+  gap: 10px;
+  background: #050709;
+  padding: 10px max(20px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+}
+
+.yum-composer textarea {
+  height: 56px;
+  resize: none;
+  border: 1px solid #252b34;
+  border-radius: 13px;
+  outline: 0;
+  background: #10131a;
+  padding: 16px;
+  color: #f5f5f6;
+  font: inherit;
+  font-size: 16px;
+}
+
+.yum-composer textarea::placeholder {
+  color: #777b84;
+}
+
+.yum-composer button {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  border: 0;
+  border-radius: 13px;
+  background: #25d66f;
+  color: #fff;
+}
+
+.yum-composer button:disabled {
+  opacity: 0.42;
+}
+
+.yum-empty-state {
+  padding: 40px 20px;
+  color: #6f7278;
+  font-size: 15px;
+  text-align: center;
+}
+
+.yum-source-whatsapp,
+.yum-avatar-whatsapp {
+  color: #25d66f;
+}
+
+.yum-avatar-whatsapp {
+  background: #082d20;
+}
+
+.yum-source-instagram,
+.yum-avatar-instagram {
+  color: #e82769;
+}
+
+.yum-avatar-instagram {
+  background: #321020;
+}
+
+.yum-source-facebook,
+.yum-source-sms,
+.yum-avatar-facebook,
+.yum-avatar-sms {
+  color: #1f7df0;
+}
+
+.yum-avatar-facebook,
+.yum-avatar-sms {
+  background: #10213c;
+}
+
+@media (orientation: landscape) and (min-width: 700px) {
+  .yum-page-header {
+    min-height: 100px;
+    padding-right: 22px;
+    padding-left: 22px;
+  }
+
+  .yum-search {
+    margin-top: 18px;
+  }
+
+  .yum-stat-grid article {
+    min-height: 132px;
+  }
+
+  .yum-bottom-nav {
+    min-height: calc(92px + env(safe-area-inset-bottom));
+  }
+
+  .yum-detail-content {
+    padding-bottom: 104px;
+  }
+}
+
+@media (max-width: 380px) {
+  .yum-page-header h1 {
+    font-size: 23px;
+  }
+
+  .yum-stat-grid span {
+    font-size: 12px;
+  }
+
+  .yum-conversation-row {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    gap: 10px;
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .yum-avatar {
+    width: 44px;
+    height: 44px;
+  }
+}

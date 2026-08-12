@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn } from "node:child_process";
@@ -20,10 +20,9 @@ const mimeTypes = new Map([
 function serveStatic() {
   const server = createServer((request, response) => {
     const requestUrl = new URL(request.url ?? "/", "http://127.0.0.1");
-    const pathname =
-      decodeURIComponent(requestUrl.pathname) === "/"
-        ? "/index.html"
-        : decodeURIComponent(requestUrl.pathname);
+    const pathname = decodeURIComponent(requestUrl.pathname) === "/"
+      ? "/index.html"
+      : decodeURIComponent(requestUrl.pathname);
 
     try {
       const filePath = join(root, pathname);
@@ -54,9 +53,7 @@ const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms)
 
 async function fetchJson(url, options) {
   const response = await fetch(url, options);
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}: ${url}`);
-  }
+  if (!response.ok) throw new Error(`HTTP ${response.status}: ${url}`);
   return response.json();
 }
 
@@ -80,13 +77,10 @@ function connectCdp(wsUrl) {
   socket.addEventListener("message", (event) => {
     const message = JSON.parse(String(event.data));
     if (message.id && pending.has(message.id)) {
-      const { resolve: resolvePending, reject } = pending.get(message.id);
+      const handlers = pending.get(message.id);
       pending.delete(message.id);
-      if (message.error) {
-        reject(new Error(message.error.message));
-      } else {
-        resolvePending(message.result);
-      }
+      if (message.error) handlers.reject(new Error(message.error.message));
+      else handlers.resolve(message.result);
     }
   });
 
@@ -111,7 +105,7 @@ function connectCdp(wsUrl) {
 
 async function openBrowser(url) {
   const debugPort = 9333 + Math.floor(Math.random() * 400);
-  const userDataDir = mkdtempSync(join(tmpdir(), "tekpanel-web-smoke-"));
+  const userDataDir = mkdtempSync(join(tmpdir(), "pofuduk-web-smoke-"));
   const chromeCandidates = [
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
@@ -126,23 +120,17 @@ async function openBrowser(url) {
       return false;
     }
   });
-  if (!chromePath) {
-    throw new Error("Chrome or Edge not found for smoke test.");
-  }
+  if (!chromePath) throw new Error("Chrome or Edge not found for smoke test.");
 
-  const browser = spawn(
-    chromePath,
-    [
-      "--headless=new",
-      `--remote-debugging-port=${debugPort}`,
-      `--user-data-dir=${userDataDir}`,
-      "--disable-gpu",
-      "--no-first-run",
-      "--no-default-browser-check",
-      "about:blank",
-    ],
-    { stdio: "ignore" },
-  );
+  const browser = spawn(chromePath, [
+    "--headless=new",
+    `--remote-debugging-port=${debugPort}`,
+    `--user-data-dir=${userDataDir}`,
+    "--disable-gpu",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "about:blank",
+  ], { stdio: "ignore" });
 
   await waitForBrowser(debugPort);
   const target = await fetchJson(`http://127.0.0.1:${debugPort}/json/new?${url}`, {
@@ -189,73 +177,28 @@ async function main() {
         expression,
         returnByValue: true,
       });
-      if (result.exceptionDetails) {
-        throw new Error(result.exceptionDetails.text);
-      }
+      if (result.exceptionDetails) throw new Error(result.exceptionDetails.text);
       return result.result.value;
     };
 
     const reloadPage = async () => {
       await cdp.send("Page.reload", { ignoreCache: true });
-      await sleep(1200);
+      await sleep(1000);
     };
 
     await cdp.send("Page.navigate", { url: server.url });
-    await sleep(1500);
+    await sleep(1200);
     await evaluate("localStorage.clear(); true");
     await reloadPage();
 
     const initial = await evaluate(`({
-      hasTitle: document.body.innerText.includes('TekPanel'),
-      hasCommandCenter: document.body.innerText.includes('Gun ozeti') || document.body.innerText.includes('borc'),
-      hasSmartViews: ['Gelen', 'Onemli', 'Yildizli', 'Ertelenen', 'Arsiv'].every((label) => document.body.innerText.includes(label)),
-      hasNoEmptyCopy: !document.body.innerText.includes('Bildirim bekleniyor') && !document.body.innerText.includes('WhatsApp, Instagram'),
-      hasChannelButton: Boolean(document.querySelector('button[aria-label="Kanallari ayarla"]')),
-      hasInboxView: (document.body.textContent || '').includes('Gelen'),
-      hasNoInputs: document.querySelectorAll('input, textarea, select').length === 0,
+      hasBrand: document.body.innerText.includes('Pofuduk') && document.body.innerText.includes('Mantar'),
+      hasSearch: Boolean(document.querySelector('.yum-search input')),
+      hasThreeTabs: ['Gelen', 'Istatistik', 'Kanallar'].every((label) => document.body.innerText.includes(label)),
+      hasNoLegacyClutter: !document.body.innerText.includes('Gun ozeti') && !document.body.innerText.includes('Otomasyon'),
+      isDark: getComputedStyle(document.querySelector('.yum-screen')).backgroundColor === 'rgb(5, 7, 9)',
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
-
-    await evaluate(`document.querySelector('button[aria-label="Kanallari ayarla"]')?.click(); true`);
-    await sleep(700);
-
-    const channelPanel = await evaluate(`({
-      hasTitle: (document.body.textContent || '').includes('Kanallar'),
-      hasWhatsapp: (document.body.textContent || '').includes('WhatsApp'),
-      hasBusiness: (document.body.textContent || '').includes('WhatsApp Business'),
-      hasEnableAllButton: (document.body.textContent || '').includes('Tüm kanallar'),
-      hasScanButton: (document.body.textContent || '').includes('Kanal ekle'),
-      hasNoInputs: document.querySelectorAll('input, textarea, select').length === 0,
-      hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
-    })`);
-
-    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => {
-      const text = button.textContent || '';
-      return text.includes('WhatsApp Business');
-    })?.click(); true`);
-    await sleep(300);
-
-    const channelToggle = await evaluate(`({
-      storedChannels: JSON.parse(localStorage.getItem('tekpanel:enabledChannels') || '[]'),
-      hasClosedLabel: (document.body.textContent || '').includes('Kapali') || (document.body.textContent || '').includes('Kapalı'),
-      hasNoInputs: document.querySelectorAll('input, textarea, select').length === 0,
-      hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
-    })`);
-
-    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').includes('Tüm kanallar'))?.click(); true`);
-    await sleep(300);
-
-    const enableAllChannels = await evaluate(`({
-      storedChannels: JSON.parse(localStorage.getItem('tekpanel:enabledChannels') || '[]'),
-      hasNoClosedLabel: !(document.body.textContent || '').includes('Kapali') && !(document.body.textContent || '').includes('Kapalı'),
-      hasNoInputs: document.querySelectorAll('input, textarea, select').length === 0,
-      hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
-    })`);
-
-    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').includes('Kapat'))?.click(); true`);
-    await sleep(300);
-    await evaluate(`localStorage.removeItem('tekpanel:enabledChannels'); true`);
-    await reloadPage();
 
     const messages = [
       {
@@ -263,15 +206,11 @@ async function main() {
         sourceApp: "WhatsApp",
         sourcePackage: "com.whatsapp",
         senderName: "Cem Usta",
-        messageText: "Randevu var mi? Yarin ogleden sonra musaitseniz gelmek istiyorum. Uygunsa saat bilgisini yazar misiniz?",
+        messageText: "Randevu var mi? Yarin ogleden sonra musaitseniz gelmek istiyorum.",
         receivedAt: new Date().toISOString(),
         captureMethod: "notification",
         status: "new",
-        priority: "medium",
-        notes: "",
-        nextAction: "Cevap ver",
-        followUpDate: new Date().toISOString().slice(0, 10),
-        customerId: "WhatsApp:cem usta",
+        priority: "high",
       },
       {
         id: "native-instagram-1",
@@ -283,25 +222,17 @@ async function main() {
         captureMethod: "notification",
         status: "new",
         priority: "medium",
-        notes: "",
-        nextAction: "Cevap ver",
-        followUpDate: new Date().toISOString().slice(0, 10),
-        customerId: "Instagram:derya",
       },
       {
-        id: "share-note-1",
-        sourceApp: "SMS",
-        sourcePackage: "com.google.android.apps.messaging",
+        id: "native-facebook-1",
+        sourceApp: "Facebook",
+        sourcePackage: "com.facebook.orca",
         senderName: "Murat",
         messageText: "Adres nerede?",
         receivedAt: new Date(Date.now() - 7200000).toISOString(),
-        captureMethod: "share",
+        captureMethod: "notification",
         status: "new",
         priority: "medium",
-        notes: "",
-        nextAction: "Cevap ver",
-        followUpDate: new Date().toISOString().slice(0, 10),
-        customerId: "SMS:murat",
       },
     ];
 
@@ -309,213 +240,160 @@ async function main() {
     await reloadPage();
 
     const seeded = await evaluate(`({
-      storedCount: JSON.parse(localStorage.getItem('${storageKey}') || '[]').length,
-      hasCem: document.body.innerText.includes('Cem Usta') && document.body.innerText.includes('Randevu var mi?'),
-      hasDerya: document.body.innerText.includes('Derya') && document.body.innerText.includes('Fiyat alabilir miyim?'),
-      hasMurat: document.body.innerText.includes('Murat') && document.body.innerText.includes('Adres nerede?'),
-      hasReadableRows: document.querySelectorAll('[data-source]').length === 3,
-      hasNoMainSla: !document.body.innerText.includes('SLA'),
-      hasNoMainReasonCopy: !document.body.innerText.includes('Neden?') && !document.body.innerText.includes('Soru iceriyor'),
-      hasNoVisibleOkButton: !Array.from(document.querySelectorAll('button')).some((button) => (button.innerText || '').trim() === 'OK'),
-      hasInboxView: (document.body.textContent || '').includes('Gelen'),
-      hasNoPackageText: !document.body.innerText.includes('com.whatsapp') && !document.body.innerText.includes('com.instagram.android'),
-      hasNoInputs: document.querySelectorAll('input, textarea, select').length === 0,
+      rowCount: document.querySelectorAll('.yum-conversation-row').length,
+      hasMessages: ['Cem Usta', 'Derya', 'Murat'].every((name) => document.body.innerText.includes(name)),
+      hasChannelBadges: document.querySelectorAll('.yum-source-badge').length === 3,
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
+    const portraitCapture = await cdp.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(resolve("out", "pofuduk-portrait.png"), Buffer.from(portraitCapture.data, "base64"));
 
-    await evaluate(`Array.from(document.querySelectorAll('[data-source]')).find((item) => (item.textContent || '').includes('Cem Usta'))?.click(); true`);
-    await sleep(300);
-
-    const detailWorkflow = await evaluate(`(() => {
-      Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').trim() === 'Acil')?.click();
-      Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').trim() === 'Cevaplandi')?.click();
-      const note = document.querySelector('textarea');
-      if (note) {
-        const descriptor = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
-        descriptor?.set?.call(note, 'Fiyat sorulacak');
-        note.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-      return {
-        hasStatusControls: document.body.innerText.includes('Acik') && document.body.innerText.includes('Kapandi'),
-        hasCommandControls: Array.from(document.querySelectorAll('button')).some((button) => (button.textContent || '').trim() === 'Simdi'),
-        hasReasonPanel: Boolean(document.querySelector('.reason-panel')),
-        hasQuickReplies: document.body.innerText.includes('Hazir cevaplar') && document.body.innerText.includes('Kisa sure icinde'),
-        hasNote: Boolean(note),
-        hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
-      };
+    const searched = await evaluate(`(() => {
+      const input = document.querySelector('.yum-search input');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(input, 'Derya');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
     })()`);
-
-    await reloadPage();
-
-    const afterWorkflowEdit = await evaluate(`(() => {
-      const messages = JSON.parse(localStorage.getItem('${storageKey}') || '[]');
-      const cem = messages.find((message) => message.senderName === 'Cem Usta');
-      return {
-        status: cem?.status,
-        priority: cem?.priority,
-        notes: cem?.notes,
-        hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
-      };
-    })()`);
-
-    await evaluate(`Array.from(document.querySelectorAll('.bottom-nav button')).find((button) => (button.textContent || '').includes('Mesajlar'))?.click(); true`);
     await sleep(300);
-    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').includes('Gelen'))?.click(); true`);
-    await sleep(300);
-
-    const inboxView = await evaluate(`({
-      hasCem: document.body.innerText.includes('Cem Usta'),
+    const searchResult = await evaluate(`({
+      searched: ${JSON.stringify(searched)},
+      rowCount: document.querySelectorAll('.yum-conversation-row').length,
       hasDerya: document.body.innerText.includes('Derya'),
-      hasMurat: document.body.innerText.includes('Murat'),
-      hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
+      hasNoCem: !document.body.innerText.includes('Cem Usta')
     })`);
 
-    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').includes('Onemli'))?.click(); true`);
-    await sleep(300);
-
-    const importantView = await evaluate(`({
-      hasImportantLabel: document.body.innerText.includes('Onemli'),
-      hasNoMainReasonCopy: !document.body.innerText.includes('Neden?') && !document.body.innerText.includes('Soru iceriyor'),
-      hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
-    })`);
-
-    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').includes('Ayarlar'))?.click(); true`);
-    await sleep(300);
-
-    const settingsCommandCenter = await evaluate(`({
-      hasDigest: document.body.innerText.includes('Akilli digest') && document.body.innerText.includes('Saatlik'),
-      hasInterruptBudget: document.body.innerText.includes('Kesinti butcesi') && document.body.innerText.includes('6/saat'),
-      hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
-    })`);
-
-    await evaluate(`Array.from(document.querySelectorAll('.bottom-nav button')).find((button) => (button.textContent || '').includes('Mesajlar'))?.click(); true`);
-    await sleep(300);
-    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').includes('Gelen'))?.click(); true`);
+    await evaluate(`(() => {
+      const input = document.querySelector('.yum-search input');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(input, '');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`);
     await sleep(200);
-    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').includes('Gelen'))?.click(); true`);
-    await sleep(200);
-
-    await evaluate(`document.querySelector('[data-source] button')?.click(); true`);
-    await sleep(1000);
-    await reloadPage();
-
-    const afterRead = await evaluate(`({
-      storedCount: JSON.parse(localStorage.getItem('${storageKey}') || '[]').length,
-      hasCem: document.body.innerText.includes('Cem Usta'),
-      hasNoInputs: document.querySelectorAll('input, textarea, select').length === 0,
-      hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
-    })`);
-
-    await evaluate(`Array.from(document.querySelectorAll('.bottom-nav button')).find((button) => (button.textContent || '').includes('Ayarlar'))?.click(); true`);
+    await evaluate(`document.querySelector('.yum-conversation-row')?.click(); true`);
     await sleep(300);
-    await evaluate(`window.confirm = () => true; document.querySelector('button[aria-label="Ekrani temizle"]')?.click(); true`);
-    await sleep(500);
-    await reloadPage();
 
-    const afterClear = await evaluate(`({
-      storedCount: JSON.parse(localStorage.getItem('${storageKey}') || '[]').length,
-      hasTitle: document.body.innerText.includes('TekPanel'),
-      hasNoEmptyCopy: !document.body.innerText.includes('Bildirim bekleniyor') && !document.body.innerText.includes('WhatsApp, Instagram'),
-      hasNoInputs: document.querySelectorAll('input, textarea, select').length === 0,
+    const detail = await evaluate(`({
+      hasBack: Boolean(document.querySelector('button[aria-label="Geri"]')),
+      hasStatus: Boolean(document.querySelector('.yum-status-select')),
+      quickReplyCount: document.querySelectorAll('.yum-quick-replies button').length,
+      hasComposer: Boolean(document.querySelector('.yum-composer textarea')),
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
+
+    await evaluate(`(() => {
+      const select = document.querySelector('.yum-status-select');
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+      setter.call(select, 'replied');
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('.yum-quick-replies button')?.click();
+      return true;
+    })()`);
+    await sleep(300);
+    const detailEdited = await evaluate(`({
+      draftFilled: Boolean(document.querySelector('.yum-composer textarea')?.value),
+      storedStatus: JSON.parse(localStorage.getItem('${storageKey}') || '[]')[0]?.status
+    })`);
+
+    await evaluate(`document.querySelector('button[aria-label="Geri"]')?.click(); true`);
+    await sleep(200);
+    await evaluate(`Array.from(document.querySelectorAll('.yum-bottom-nav button')).find((button) => button.innerText.includes('Istatistik'))?.click(); true`);
+    await sleep(200);
+    const stats = await evaluate(`({
+      cardCount: document.querySelectorAll('.yum-stat-grid article').length,
+      hasPriority: document.body.innerText.includes('ONCELIK'),
+      hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
+    })`);
+
+    await evaluate(`Array.from(document.querySelectorAll('.yum-bottom-nav button')).find((button) => button.innerText.includes('Kanallar'))?.click(); true`);
+    await sleep(200);
+    const channels = await evaluate(`(() => {
+      const first = document.querySelector('.yum-channel-row');
+      const before = first?.getAttribute('aria-pressed');
+      first?.click();
+      return {
+        before,
+        rowCount: document.querySelectorAll('.yum-channel-row').length,
+        hasScan: document.body.innerText.includes('Telefondaki kanallari tara'),
+        hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
+      };
+    })()`);
+    await sleep(250);
+    const channelToggle = await evaluate(`({
+      changed: document.querySelector('.yum-channel-row')?.getAttribute('aria-pressed') !== ${JSON.stringify(channels.before)}
+    })`);
+
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+      deviceScaleFactor: 2,
+      height: 390,
+      mobile: true,
+      width: 844,
+    });
+    await reloadPage();
+    const landscape = await evaluate(`({
+      hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      navVisible: Boolean(document.querySelector('.yum-bottom-nav')),
+      screenHeight: document.querySelector('.yum-screen')?.getBoundingClientRect().height
+    })`);
+    const landscapeCapture = await cdp.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(resolve("out", "pofuduk-landscape.png"), Buffer.from(landscapeCapture.data, "base64"));
 
     await evaluate(`localStorage.setItem('${storageKey}', '{bad json'); true`);
     await reloadPage();
-
     const corruptedStorageFallback = await evaluate(`({
-      hasTitle: document.body.innerText.includes('TekPanel'),
-      hasNoEmptyCopy: !document.body.innerText.includes('Bildirim bekleniyor') && !document.body.innerText.includes('WhatsApp, Instagram'),
       storedCount: JSON.parse(localStorage.getItem('${storageKey}') || '[]').length,
-      hasNoInputs: document.querySelectorAll('input, textarea, select').length === 0,
+      hasBrand: document.body.innerText.includes('Pofuduk'),
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
 
     const result = {
-      afterClear,
-      afterRead,
-      inboxView,
-      importantView,
-      channelPanel,
       channelToggle,
+      channels,
       corruptedStorageFallback,
-      detailWorkflow,
-      enableAllChannels,
-      afterWorkflowEdit,
+      detail,
+      detailEdited,
       initial,
-      settingsCommandCenter,
+      landscape,
+      searchResult,
       seeded,
+      stats,
     };
 
     const assertions = [
-      initial.hasTitle,
-      initial.hasCommandCenter,
-      initial.hasSmartViews,
-      initial.hasNoEmptyCopy,
-      initial.hasChannelButton,
-      initial.hasInboxView,
-      initial.hasNoInputs,
+      initial.hasBrand,
+      initial.hasSearch,
+      initial.hasThreeTabs,
+      initial.hasNoLegacyClutter,
+      initial.isDark,
       initial.hasNoOverflow,
-      channelPanel.hasTitle,
-      channelPanel.hasWhatsapp,
-      channelPanel.hasBusiness,
-      channelPanel.hasEnableAllButton,
-      channelPanel.hasScanButton,
-      channelPanel.hasNoInputs,
-      channelPanel.hasNoOverflow,
-      channelPanel.hasBusiness,
-      channelToggle.hasClosedLabel,
-      channelToggle.hasNoInputs,
-      channelToggle.hasNoOverflow,
-      enableAllChannels.storedChannels.length >= channelToggle.storedChannels.length,
-      enableAllChannels.hasNoClosedLabel,
-      enableAllChannels.hasNoInputs,
-      enableAllChannels.hasNoOverflow,
-      seeded.storedCount === 3,
-      seeded.hasCem,
-      seeded.hasDerya,
-      seeded.hasMurat,
-      seeded.hasReadableRows,
-      seeded.hasNoMainSla,
-      seeded.hasNoMainReasonCopy,
-      seeded.hasNoVisibleOkButton,
-      seeded.hasInboxView,
-      seeded.hasNoPackageText,
-      seeded.hasNoInputs,
+      seeded.rowCount === 3,
+      seeded.hasMessages,
+      seeded.hasChannelBadges,
       seeded.hasNoOverflow,
-      detailWorkflow.hasStatusControls,
-      detailWorkflow.hasCommandControls,
-      detailWorkflow.hasReasonPanel,
-      detailWorkflow.hasQuickReplies,
-      detailWorkflow.hasNote,
-      detailWorkflow.hasNoOverflow,
-      afterWorkflowEdit.status === "replied",
-      afterWorkflowEdit.priority === "high",
-      afterWorkflowEdit.notes === "Fiyat sorulacak",
-      afterWorkflowEdit.hasNoOverflow,
-      inboxView.hasCem,
-      inboxView.hasDerya,
-      inboxView.hasMurat,
-      inboxView.hasNoOverflow,
-      importantView.hasImportantLabel,
-      importantView.hasNoMainReasonCopy,
-      importantView.hasNoOverflow,
-      settingsCommandCenter.hasDigest,
-      settingsCommandCenter.hasInterruptBudget,
-      settingsCommandCenter.hasNoOverflow,
-      afterRead.storedCount === 2,
-      !afterRead.hasCem,
-      afterRead.hasNoInputs,
-      afterRead.hasNoOverflow,
-      afterClear.storedCount === 0,
-      afterClear.hasTitle,
-      afterClear.hasNoEmptyCopy,
-      afterClear.hasNoInputs,
-      afterClear.hasNoOverflow,
-      corruptedStorageFallback.hasTitle,
-      corruptedStorageFallback.hasNoEmptyCopy,
+      searchResult.searched,
+      searchResult.rowCount === 1,
+      searchResult.hasDerya,
+      searchResult.hasNoCem,
+      detail.hasBack,
+      detail.hasStatus,
+      detail.quickReplyCount === 3,
+      detail.hasComposer,
+      detail.hasNoOverflow,
+      detailEdited.draftFilled,
+      detailEdited.storedStatus === "replied",
+      stats.cardCount === 3,
+      stats.hasPriority,
+      stats.hasNoOverflow,
+      channels.rowCount >= 3,
+      channels.hasScan,
+      channels.hasNoOverflow,
+      channelToggle.changed,
+      landscape.hasNoOverflow,
+      landscape.navVisible,
+      landscape.screenHeight >= 390,
       corruptedStorageFallback.storedCount === 0,
-      corruptedStorageFallback.hasNoInputs,
+      corruptedStorageFallback.hasBrand,
       corruptedStorageFallback.hasNoOverflow,
     ];
 

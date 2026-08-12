@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "TekPanel",
-  description: "Kucuk isletmeler icin lokal musteri mesaj takip paneli.",
+  title: "Pofuduk Mantar",
+  description: "Musteri bildirimlerini tek ekranda toplayan yerel mesaj kutusu.",
 };
 
 export default function RootLayout({
