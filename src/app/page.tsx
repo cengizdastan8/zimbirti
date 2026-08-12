@@ -8,15 +8,6 @@ import { App } from "@capacitor/app";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import {
-  ArrowLeft,
-  BarChart3,
-  Globe2,
-  MessageCircle,
-  Search,
-  Send,
-} from "lucide-react";
-
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -132,6 +123,7 @@ type InboxMessage = {
 };
 
 type ActiveTab = "messages" | "stats" | "channels" | "contacts" | "automation" | "settings";
+type YumChannelFilter = "all" | "whatsapp" | "instagram" | "facebook";
 
 type Conversation = {
   id: string;
@@ -1616,9 +1608,15 @@ export default function Home() {
 
   const [replyDraft, setReplyDraft] = useState("");
 
+  const [yumChannelFilter, setYumChannelFilter] = useState<YumChannelFilter>("all");
+
+  const [isYumStatusOpen, setIsYumStatusOpen] = useState(false);
+
+  const [sentReplies, setSentReplies] = useState<Record<string, Array<{ text: string; time: string }>>>({});
+
   const [isChannelPanelOpen, setIsChannelPanelOpen] = useState(false);
 
-  const [selectedChannelPackage, setSelectedChannelPackage] =
+  const [selectedChannelPackage] =
 
     useState<string>("all");
 
@@ -2136,6 +2134,18 @@ export default function Home() {
 
     [channels, saveChannelSettings],
 
+  );
+
+  const toggleYumSource = useCallback(
+    (sourceApp: SourceApp) => {
+      const matching = channels.filter((channel) => channel.sourceApp === sourceApp);
+      const shouldEnable = !matching.some((channel) => channel.enabled);
+      const nextChannels = channels.map((channel) =>
+        channel.sourceApp === sourceApp ? { ...channel, enabled: shouldEnable } : channel,
+      );
+      void saveChannelSettings(nextChannels);
+    },
+    [channels, saveChannelSettings],
   );
 
 
@@ -2680,17 +2690,22 @@ export default function Home() {
 
   const visibleConversations = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase("tr-TR");
+    const source = yumChannelFilter === "all"
+      ? null
+      : yumChannelFilter === "whatsapp"
+        ? "WhatsApp"
+        : yumChannelFilter === "instagram"
+          ? "Instagram"
+          : "Facebook";
 
-    if (!query) {
-      return channelConversations;
-    }
-
-    return channelConversations.filter((conversation) =>
-      `${conversation.senderName} ${conversation.latestMessage.messageText} ${conversation.sourceApp}`
+    return channelConversations.filter((conversation) => {
+      if (source && conversation.sourceApp !== source) return false;
+      if (!query) return true;
+      return `${conversation.senderName} ${conversation.latestMessage.messageText} ${conversation.sourceApp}`
         .toLocaleLowerCase("tr-TR")
-        .includes(query),
-    );
-  }, [channelConversations, searchQuery]);
+        .includes(query);
+    });
+  }, [channelConversations, searchQuery, yumChannelFilter]);
 
   const selectedConversation = useMemo(
     () =>
@@ -2830,16 +2845,29 @@ export default function Home() {
     !isPermissionPrimerOpen &&
     (activeTab === "messages" || activeTab === "stats" || activeTab === "channels")
   ) {
+    const cannedReplies = [
+      "Thanks for reaching out! How can we help?",
+      "Our team will get back to you shortly.",
+      "Here's more info about our services.",
+    ];
+    const statusValue = selectedConversation?.latestMessage.status ?? "new";
+    const statusLabel = statusValue === "new" ? "New" : statusValue === "closed" ? "Resolved" : "Open";
+    const statusClass = statusValue === "new" ? "new" : statusValue === "closed" ? "resolved" : "open";
+    const sourceGroups = ([
+      { app: "WhatsApp" as SourceApp, label: "WhatsApp", className: "whatsapp", letter: "W" },
+      { app: "Instagram" as SourceApp, label: "Instagram", className: "instagram", letter: "I" },
+      { app: "Facebook" as SourceApp, label: "Facebook", className: "facebook", letter: "F" },
+    ]).map((source) => ({ ...source, enabled: channels.some((channel) => channel.sourceApp === source.app && channel.enabled) }));
     const appScreen = selectedConversation ? (
-      <section className="yum-detail-screen">
+      <section className={`yum-detail-screen yum-accent-${selectedConversation.sourceApp.toLowerCase()}`}>
         <header className="yum-detail-header">
           <button
             type="button"
             className="yum-back-button"
-            onClick={() => setSelectedConversationId(null)}
-            aria-label="Geri"
+            onClick={() => { setSelectedConversationId(null); setIsYumStatusOpen(false); }}
+            aria-label="Back"
           >
-            <ArrowLeft size={27} strokeWidth={2.6} />
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
           </button>
           <div className="yum-detail-identity">
             <h1>{selectedConversation.senderName}</h1>
@@ -2847,70 +2875,61 @@ export default function Home() {
               {sourceDisplayLabel(selectedConversation.sourceApp)}
             </p>
           </div>
-          <select
-            className="yum-status-select"
-            value={selectedConversation.latestMessage.status}
-            onChange={(event) =>
-              updateConversationMessages(selectedConversation, {
-                status: event.target.value as MessageStatus,
-              })
-            }
-            aria-label="Mesaj durumu"
-          >
-            <option value="new">Yeni</option>
-            <option value="follow_up">Takip</option>
-            <option value="replied">Cevaplandi</option>
-            <option value="closed">Kapandi</option>
-          </select>
+          <button type="button" className={`yum-status-button is-${statusClass}`} onClick={() => setIsYumStatusOpen((open) => !open)} aria-expanded={isYumStatusOpen}>{statusLabel}</button>
+          {isYumStatusOpen ? (
+            <div className="yum-status-menu">
+              {(["new", "follow_up", "closed"] as MessageStatus[]).map((status) => (
+                <button key={status} type="button" className={`is-${status === "new" ? "new" : status === "closed" ? "resolved" : "open"}`} onClick={() => { updateConversationMessages(selectedConversation, { status }); setIsYumStatusOpen(false); }}>
+                  {status === "new" ? "New" : status === "closed" ? "Resolved" : "Open"}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </header>
 
         <div className="yum-detail-content">
-          <p className="yum-section-label">HAZIR CEVAPLAR</p>
-          <div className="yum-quick-replies">
-            {quickReplyTemplates.slice(0, 3).map((template) => (
-              <button
-                key={template}
-                type="button"
-                onClick={() => setReplyDraft(template)}
-              >
-                {template}
-              </button>
-            ))}
-          </div>
-
           <div className="yum-message-history">
             {selectedConversation.messages
               .slice()
               .reverse()
               .map((message) => (
-                <article key={message.id}>
-                  <span>{formatDateTime(message.receivedAt)}</span>
+                <article key={message.id} className="is-incoming">
                   <p>{message.messageText}</p>
+                  <time>{new Date(message.receivedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</time>
                 </article>
               ))}
+            {(sentReplies[selectedConversation.id] ?? []).map((reply, index) => (
+              <article key={`${reply.time}-${index}`} className="is-outgoing"><p>{reply.text}</p><time>{reply.time}</time></article>
+            ))}
+          </div>
+          <div className="yum-quick-replies">
+            <p>Quick Replies</p>
+            {cannedReplies.map((template) => <button key={template} type="button" onClick={() => setReplyDraft(template)}>{template}</button>)}
           </div>
         </div>
 
         <div className="yum-composer">
-          <textarea
+          <input
             value={replyDraft}
             onChange={(event) => setReplyDraft(event.target.value)}
-            placeholder="Bir yanit yaz..."
-            aria-label="Yanit"
+            placeholder="Type a reply..."
+            aria-label="Reply"
           />
           <button
             type="button"
-            aria-label="Yaniti kopyala"
+            aria-label="Send reply"
             disabled={!replyDraft.trim()}
             onClick={() => {
               const reply = replyDraft.trim();
               if (!reply) return;
+              const time = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+              setSentReplies((current) => ({ ...current, [selectedConversation.id]: [...(current[selectedConversation.id] ?? []), { text: reply, time }] }));
               void copyReplyTemplate(reply);
               updateConversationMessages(selectedConversation, { status: "replied" });
               setReplyDraft("");
             }}
           >
-            <Send size={25} fill="currentColor" />
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></svg>
           </button>
         </div>
       </section>
@@ -2921,66 +2940,51 @@ export default function Home() {
             {activeTab === "messages" ? (
               <><span>Pofuduk</span><strong>Mantar</strong></>
             ) : activeTab === "stats" ? (
-              "Istatistik"
+              "Stats"
             ) : (
-              "Kanallar"
+              "Channels"
             )}
           </h1>
-          {activeTab === "messages" ? <span className="yum-unread-pill">{unreadTotal}</span> : null}
+          {activeTab === "messages" && unreadTotal > 0 ? <span className="yum-unread-pill">{unreadTotal}</span> : null}
         </header>
 
         <div className="yum-page-content">
           {activeTab === "messages" ? (
             <>
               <label className="yum-search">
-                <Search size={23} strokeWidth={2.2} />
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
                 <input
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Sohbetlerde ara..."
+                  placeholder="Search conversations..."
                 />
               </label>
 
-              <div className="yum-channel-filters" role="group" aria-label="Kanal filtresi">
-                <button
-                  type="button"
-                  className={effectiveSelectedChannelPackage === "all" ? "is-active" : ""}
-                  onClick={() => setSelectedChannelPackage("all")}
-                >
-                  Tumu
-                </button>
-                {enabledChannels.map((channel) => (
-                  <button
-                    key={channel.packageName}
-                    type="button"
-                    className={effectiveSelectedChannelPackage === channel.packageName ? "is-active" : ""}
-                    onClick={() => setSelectedChannelPackage(channel.packageName)}
-                  >
-                    {channel.label}
-                  </button>
+              <div className="yum-channel-filters" role="group" aria-label="Channel filter">
+                {([['all', 'All'], ['whatsapp', 'WhatsApp'], ['instagram', 'Instagram'], ['facebook', 'Facebook']] as const).map(([value, label]) => (
+                  <button key={value} type="button" className={yumChannelFilter === value ? "is-active" : ""} onClick={() => setYumChannelFilter(value)}>{label}</button>
                 ))}
               </div>
 
               <div className="yum-conversation-list">
                 {visibleConversations.length === 0 ? (
                   <div className="yum-empty-state">
-                    {searchQuery ? "Eslesen sohbet yok." : "Yeni mesaj yok."}
+                    No conversations yet.
                   </div>
                 ) : (
                   visibleConversations.map((conversation) => {
                     const message = conversation.latestMessage;
-                    const theme = sourceThemeFor(message.sourceApp);
                     const sourceClass = message.sourceApp.toLowerCase().replaceAll(" ", "-").replaceAll("/", "-");
                     return (
                       <button
                         key={conversation.id}
                         type="button"
-                        className="yum-conversation-row"
+                        className={`yum-conversation-row ${conversation.unreadCount > 0 ? "is-unread" : ""}`}
                         data-source={message.sourceApp}
                         onClick={() => setSelectedConversationId(conversation.id)}
                       >
                         <span className={`yum-avatar yum-avatar-${sourceClass}`}>
-                          {conversation.senderName.trim().charAt(0).toLocaleUpperCase("tr-TR") || theme.label.charAt(0)}
+                          {conversation.senderName.trim().charAt(0).toLocaleUpperCase("tr-TR") || "?"}
                         </span>
                         <span className="yum-row-copy">
                           <strong>{conversation.senderName}</strong>
@@ -2993,8 +2997,8 @@ export default function Home() {
                         </span>
                         <span className="yum-row-meta">
                           <time>
-                            {new Date(message.receivedAt).toLocaleTimeString("tr-TR", {
-                              hour: "2-digit",
+                            {new Date(message.receivedAt).toLocaleTimeString("en-US", {
+                              hour: "numeric",
                               minute: "2-digit",
                             })}
                           </time>
@@ -3009,11 +3013,11 @@ export default function Home() {
           ) : activeTab === "stats" ? (
             <div className="yum-stats-view">
               <div className="yum-stat-grid">
-                <article><strong className="is-pink">{unreadTotal}</strong><span>Okunmamis</span></article>
-                <article><strong className="is-green">{openConversationTotal}</strong><span>Acik</span></article>
-                <article><strong className="is-blue">{enabledChannels.length}</strong><span>Kanallar</span></article>
+                <article><strong className="is-pink">{unreadTotal}</strong><span>Unread</span></article>
+                <article><strong className="is-green">{openConversationTotal}</strong><span>Open</span></article>
+                <article><strong className="is-blue">{sourceGroups.filter((source) => source.enabled).length}</strong><span>Channels</span></article>
               </div>
-              <p className="yum-section-label">ONCELIK</p>
+              <p className="yum-section-label">Priority</p>
               <div className="yum-priority-list">
                 {(priorityConversations.length > 0 ? priorityConversations : triageConversations.slice(0, 3)).map((conversation) => (
                   <button
@@ -3023,59 +3027,48 @@ export default function Home() {
                   >
                     <i />
                     <span><strong>{conversation.senderName}</strong><small>{conversation.latestMessage.messageText}</small></span>
-                    <time>{new Date(conversation.latestMessage.receivedAt).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}</time>
+                    <time>{new Date(conversation.latestMessage.receivedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</time>
                   </button>
                 ))}
-                {triageConversations.length === 0 ? <div className="yum-empty-state">Oncelikli sohbet yok.</div> : null}
+                {triageConversations.length === 0 ? <div className="yum-empty-state">No priority conversations.</div> : null}
               </div>
             </div>
           ) : (
             <div className="yum-channels-view">
               <div className="yum-channel-list">
-                {channels.map((channel) => {
-                  const sourceClass = channel.sourceApp.toLowerCase().replaceAll(" ", "-").replaceAll("/", "-");
-                  return (
+                {sourceGroups.map((source) => (
                     <button
-                      key={channel.packageName}
+                      key={source.app}
                       type="button"
                       className="yum-channel-row"
-                      onClick={() => toggleChannel(channel.packageName)}
-                      aria-pressed={channel.enabled}
+                      onClick={() => toggleYumSource(source.app)}
+                      aria-pressed={source.enabled}
                     >
-                      <span className={`yum-channel-icon yum-avatar-${sourceClass}`}>
-                        {channel.label.charAt(0).toLocaleUpperCase("tr-TR")}
-                      </span>
+                      <span className={`yum-channel-icon yum-avatar-${source.className}`}>{source.letter}</span>
                       <span className="yum-channel-copy">
-                        <strong>{channel.label}</strong>
-                        <small className={`yum-source-${sourceClass}`}>
-                          {channel.enabled ? "Bagli" : "Kapali"}
+                        <strong>{source.label}</strong>
+                        <small className={`yum-source-${source.className}`}>
+                          {source.enabled ? "Connected" : "Disconnected"}
                         </small>
                       </span>
-                      <span className={`yum-switch yum-switch-${sourceClass}`} data-on={channel.enabled}>
+                      <span className={`yum-switch yum-switch-${source.className}`} data-on={source.enabled}>
                         <i />
                       </span>
                     </button>
-                  );
-                })}
+                ))}
               </div>
-              <button type="button" className="yum-scan-button" onClick={() => void scanInstalledChannels()}>
-                Telefondaki kanallari tara
-              </button>
-              {isNotificationAccessEnabled === false ? (
-                <button type="button" className="yum-access-button" onClick={requestNotificationAccess}>
-                  Bildirim erisimini ac
-                </button>
-              ) : null}
+              <button type="button" className="yum-add-channel" onClick={() => void scanInstalledChannels()}><span>+</span> Add channel</button>
+              <div className="yum-security-note"><strong>Your data stays private</strong><p>Messages are processed securely on this device.</p>{isNotificationAccessEnabled === false ? <button type="button" onClick={requestNotificationAccess}>Enable notification access</button> : null}</div>
             </div>
           )}
         </div>
 
         <nav className="yum-bottom-nav" aria-label="Ana menü">
           {([
-            ["messages", "Gelen", MessageCircle],
-            ["stats", "Istatistik", BarChart3],
-            ["channels", "Kanallar", Globe2],
-          ] as const).map(([tab, label, Icon]) => (
+            ["messages", "Inbox"],
+            ["stats", "Stats"],
+            ["channels", "Channels"],
+          ] as const).map(([tab, label]) => (
             <button
               key={tab}
               type="button"
@@ -3085,7 +3078,7 @@ export default function Home() {
                 setSelectedConversationId(null);
               }}
             >
-              <Icon size={25} strokeWidth={2.2} />
+              {tab === "messages" ? <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z" /></svg> : tab === "stats" ? <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 3v18h18" /><path d="m7 16 4-5 4 3 5-7" /></svg> : <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20" /></svg>}
               <span>{label}</span>
             </button>
           ))}

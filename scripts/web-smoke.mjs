@@ -194,9 +194,9 @@ async function main() {
     const initial = await evaluate(`({
       hasBrand: document.body.innerText.includes('Pofuduk') && document.body.innerText.includes('Mantar'),
       hasSearch: Boolean(document.querySelector('.yum-search input')),
-      hasThreeTabs: ['Gelen', 'Istatistik', 'Kanallar'].every((label) => document.body.innerText.includes(label)),
+      hasThreeTabs: ['Inbox', 'Stats', 'Channels'].every((label) => document.body.innerText.includes(label)),
       hasNoLegacyClutter: !document.body.innerText.includes('Gun ozeti') && !document.body.innerText.includes('Otomasyon'),
-      isDark: getComputedStyle(document.querySelector('.yum-screen')).backgroundColor === 'rgb(5, 7, 9)',
+      isDark: getComputedStyle(document.querySelector('.yum-screen')).backgroundColor === 'rgb(5, 7, 10)',
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
 
@@ -275,38 +275,40 @@ async function main() {
     await sleep(300);
 
     const detail = await evaluate(`({
-      hasBack: Boolean(document.querySelector('button[aria-label="Geri"]')),
-      hasStatus: Boolean(document.querySelector('.yum-status-select')),
+      hasBack: Boolean(document.querySelector('button[aria-label="Back"]')),
+      hasStatus: Boolean(document.querySelector('.yum-status-button')),
       quickReplyCount: document.querySelectorAll('.yum-quick-replies button').length,
-      hasComposer: Boolean(document.querySelector('.yum-composer textarea')),
+      hasComposer: Boolean(document.querySelector('.yum-composer input')),
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
 
     await evaluate(`(() => {
-      const select = document.querySelector('.yum-status-select');
-      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
-      setter.call(select, 'replied');
-      select.dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('.yum-status-button')?.click();
+      return true;
+    })()`);
+    await sleep(150);
+    await evaluate(`(() => {
+      Array.from(document.querySelectorAll('.yum-status-menu button')).find((button) => button.innerText.includes('Open'))?.click();
       document.querySelector('.yum-quick-replies button')?.click();
       return true;
     })()`);
     await sleep(300);
     const detailEdited = await evaluate(`({
-      draftFilled: Boolean(document.querySelector('.yum-composer textarea')?.value),
+      draftFilled: Boolean(document.querySelector('.yum-composer input')?.value),
       storedStatus: JSON.parse(localStorage.getItem('${storageKey}') || '[]')[0]?.status
     })`);
 
-    await evaluate(`document.querySelector('button[aria-label="Geri"]')?.click(); true`);
+    await evaluate(`document.querySelector('button[aria-label="Back"]')?.click(); true`);
     await sleep(200);
-    await evaluate(`Array.from(document.querySelectorAll('.yum-bottom-nav button')).find((button) => button.innerText.includes('Istatistik'))?.click(); true`);
+    await evaluate(`Array.from(document.querySelectorAll('.yum-bottom-nav button')).find((button) => button.innerText.includes('Stats'))?.click(); true`);
     await sleep(200);
     const stats = await evaluate(`({
       cardCount: document.querySelectorAll('.yum-stat-grid article').length,
-      hasPriority: document.body.innerText.includes('ONCELIK'),
+      hasPriority: Boolean(document.querySelector('.yum-section-label')),
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
 
-    await evaluate(`Array.from(document.querySelectorAll('.yum-bottom-nav button')).find((button) => button.innerText.includes('Kanallar'))?.click(); true`);
+    await evaluate(`Array.from(document.querySelectorAll('.yum-bottom-nav button')).find((button) => button.innerText.includes('Channels'))?.click(); true`);
     await sleep(200);
     const channels = await evaluate(`(() => {
       const first = document.querySelector('.yum-channel-row');
@@ -315,7 +317,7 @@ async function main() {
       return {
         before,
         rowCount: document.querySelectorAll('.yum-channel-row').length,
-        hasScan: document.body.innerText.includes('Telefondaki kanallari tara'),
+        hasScan: document.body.innerText.includes('Add channel'),
         hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
       };
     })()`);
@@ -381,7 +383,7 @@ async function main() {
       detail.hasComposer,
       detail.hasNoOverflow,
       detailEdited.draftFilled,
-      detailEdited.storedStatus === "replied",
+      detailEdited.storedStatus === "follow_up",
       stats.cardCount === 3,
       stats.hasPriority,
       stats.hasNoOverflow,
