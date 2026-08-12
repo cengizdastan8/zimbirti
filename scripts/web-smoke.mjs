@@ -192,7 +192,7 @@ async function main() {
     await reloadPage();
 
     const initial = await evaluate(`({
-      hasBrand: document.body.innerText.includes('Pofuduk') && document.body.innerText.includes('Mantar'),
+      hasBrand: document.body.innerText.includes('Single') && document.body.innerText.includes('Panel'),
       hasSearch: Boolean(document.querySelector('.yum-search input')),
       hasThreeTabs: ['Inbox', 'Stats', 'Channels'].every((label) => document.body.innerText.includes(label)),
       hasNoLegacyClutter: !document.body.innerText.includes('Gun ozeti') && !document.body.innerText.includes('Otomasyon'),
@@ -243,6 +243,8 @@ async function main() {
       rowCount: document.querySelectorAll('.yum-conversation-row').length,
       hasMessages: ['Cem Usta', 'Derya', 'Murat'].every((name) => document.body.innerText.includes(name)),
       hasChannelBadges: document.querySelectorAll('.yum-source-badge').length === 3,
+      searchFilterGap: document.querySelector('.yum-search input')?.getBoundingClientRect().bottom < document.querySelector('.yum-channel-filters button')?.getBoundingClientRect().top,
+      searchHasSingleFrame: getComputedStyle(document.querySelector('.yum-search')).borderTopWidth === '0px' && getComputedStyle(document.querySelector('.yum-search')).backgroundColor === 'rgba(0, 0, 0, 0)',
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
     const portraitCapture = await cdp.send("Page.captureScreenshot", { format: "png" });
@@ -262,6 +264,18 @@ async function main() {
       hasDerya: document.body.innerText.includes('Derya'),
       hasNoCem: !document.body.innerText.includes('Cem Usta')
     })`);
+
+    const filterColors = await evaluate(`(async () => {
+      const buttons = Array.from(document.querySelectorAll('.yum-channel-filters button'));
+      const colors = [];
+      for (const button of buttons) {
+        button.click();
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        colors.push(getComputedStyle(button).backgroundColor);
+      }
+      buttons[0]?.click();
+      return colors;
+    })()`);
 
     await evaluate(`(() => {
       const input = document.querySelector('.yum-search input');
@@ -345,7 +359,7 @@ async function main() {
     await reloadPage();
     const corruptedStorageFallback = await evaluate(`({
       storedCount: JSON.parse(localStorage.getItem('${storageKey}') || '[]').length,
-      hasBrand: document.body.innerText.includes('Pofuduk'),
+      hasBrand: document.body.innerText.includes('Single') && document.body.innerText.includes('Panel'),
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
 
@@ -359,6 +373,7 @@ async function main() {
       landscape,
       searchResult,
       seeded,
+      filterColors,
       stats,
     };
 
@@ -372,7 +387,10 @@ async function main() {
       seeded.rowCount === 3,
       seeded.hasMessages,
       seeded.hasChannelBadges,
+      seeded.searchFilterGap,
+      seeded.searchHasSingleFrame,
       seeded.hasNoOverflow,
+      JSON.stringify(filterColors) === JSON.stringify(['rgb(24, 119, 242)', 'rgb(37, 211, 102)', 'rgb(225, 48, 108)', 'rgb(24, 119, 242)']),
       searchResult.searched,
       searchResult.rowCount === 1,
       searchResult.hasDerya,

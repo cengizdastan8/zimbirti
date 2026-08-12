@@ -2857,7 +2857,14 @@ export default function Home() {
       { app: "WhatsApp" as SourceApp, label: "WhatsApp", className: "whatsapp", letter: "W" },
       { app: "Instagram" as SourceApp, label: "Instagram", className: "instagram", letter: "I" },
       { app: "Facebook" as SourceApp, label: "Facebook", className: "facebook", letter: "F" },
-    ]).map((source) => ({ ...source, enabled: channels.some((channel) => channel.sourceApp === source.app && channel.enabled) }));
+    ]).map((source) => {
+      const matchingChannels = channels.filter((channel) => channel.sourceApp === source.app);
+      return {
+        ...source,
+        enabled: matchingChannels.some((channel) => channel.enabled),
+        iconBase64: matchingChannels.find((channel) => channel.iconBase64)?.iconBase64,
+      };
+    });
     const appScreen = selectedConversation ? (
       <section className={`yum-detail-screen yum-accent-${selectedConversation.sourceApp.toLowerCase()}`}>
         <header className="yum-detail-header">
@@ -2938,7 +2945,7 @@ export default function Home() {
         <header className="yum-page-header">
           <h1>
             {activeTab === "messages" ? (
-              <><span>Pofuduk</span><strong>Mantar</strong></>
+              <><span>Single</span><strong>Panel</strong></>
             ) : activeTab === "stats" ? (
               "Stats"
             ) : (
@@ -2975,6 +2982,10 @@ export default function Home() {
                   visibleConversations.map((conversation) => {
                     const message = conversation.latestMessage;
                     const sourceClass = message.sourceApp.toLowerCase().replaceAll(" ", "-").replaceAll("/", "-");
+                    const appIcon = channels.find((channel) =>
+                      (message.sourcePackage && channel.packageName === message.sourcePackage) ||
+                      (!message.sourcePackage && channel.sourceApp === message.sourceApp),
+                    )?.iconBase64 ?? channels.find((channel) => channel.sourceApp === message.sourceApp && channel.iconBase64)?.iconBase64;
                     return (
                       <button
                         key={conversation.id}
@@ -2984,7 +2995,7 @@ export default function Home() {
                         onClick={() => setSelectedConversationId(conversation.id)}
                       >
                         <span className={`yum-avatar yum-avatar-${sourceClass}`}>
-                          {conversation.senderName.trim().charAt(0).toLocaleUpperCase("tr-TR") || "?"}
+                          {appIcon ? <img src={`data:image/png;base64,${appIcon}`} alt="" /> : conversation.senderName.trim().charAt(0).toLocaleUpperCase("tr-TR") || "?"}
                         </span>
                         <span className="yum-row-copy">
                           <strong>{conversation.senderName}</strong>
@@ -3044,7 +3055,9 @@ export default function Home() {
                       onClick={() => toggleYumSource(source.app)}
                       aria-pressed={source.enabled}
                     >
-                      <span className={`yum-channel-icon yum-avatar-${source.className}`}>{source.letter}</span>
+                      <span className={`yum-channel-icon yum-avatar-${source.className}`}>
+                        {source.iconBase64 ? <img src={`data:image/png;base64,${source.iconBase64}`} alt="" /> : source.letter}
+                      </span>
                       <span className="yum-channel-copy">
                         <strong>{source.label}</strong>
                         <small className={`yum-source-${source.className}`}>
