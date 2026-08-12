@@ -1003,6 +1003,7 @@ button {
 .yum-screen {
   position: relative;
   display: flex;
+  height: 100dvh;
   min-height: 100dvh;
   width: 100%;
   flex-direction: column;
@@ -1472,6 +1473,7 @@ button {
 
 .yum-detail-screen {
   display: flex;
+  height: 100dvh;
   min-height: 100dvh;
   flex-direction: column;
   background: #050709;
