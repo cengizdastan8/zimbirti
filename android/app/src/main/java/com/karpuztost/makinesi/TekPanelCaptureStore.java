@@ -58,7 +58,8 @@ public final class TekPanelCaptureStore {
             String senderName,
             String messageText,
             String receivedAt,
-            String captureMethod
+            String captureMethod,
+            String notificationKey
     ) {
         String text = safe(messageText).trim();
         if (text.isEmpty()) {
@@ -75,6 +76,7 @@ public final class TekPanelCaptureStore {
             message.put("messageText", text);
             message.put("receivedAt", safe(receivedAt).isEmpty() ? java.time.Instant.now().toString() : receivedAt);
             message.put("captureMethod", captureMethod);
+            message.put("notificationKey", safe(notificationKey));
             messages.put(message);
             writeArray(context, KEY_MESSAGES, trim(messages, MAX_MESSAGES));
             writeDiagnostics(context, diagnosticsForAccept(context, message));
@@ -88,9 +90,21 @@ public final class TekPanelCaptureStore {
             String sourcePackage,
             String senderName,
             String messageText,
+            String receivedAt,
             String captureMethod
     ) {
-        add(context, sourceApp, sourcePackage, senderName, messageText, java.time.Instant.now().toString(), captureMethod);
+        add(context, sourceApp, sourcePackage, senderName, messageText, receivedAt, captureMethod, "");
+    }
+
+    public static synchronized void add(
+            Context context,
+            String sourceApp,
+            String sourcePackage,
+            String senderName,
+            String messageText,
+            String captureMethod
+    ) {
+        add(context, sourceApp, sourcePackage, senderName, messageText, java.time.Instant.now().toString(), captureMethod, "");
     }
 
     public static synchronized JSONArray read(Context context) {

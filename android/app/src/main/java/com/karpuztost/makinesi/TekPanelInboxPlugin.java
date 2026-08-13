@@ -108,6 +108,23 @@ public class TekPanelInboxPlugin extends Plugin {
         call.resolve();
     }
 
+    @PluginMethod
+    public void openOriginalNotification(PluginCall call) {
+        TekPanelNotificationListener.OpenResult openResult =
+                TekPanelNotificationListener.openOriginalNotification(
+                        getContext(),
+                        call.getString("notificationKey", ""),
+                        call.getString("sourcePackage", ""),
+                        call.getString("senderName", ""),
+                        call.getString("messageText", "")
+                );
+        JSObject result = new JSObject();
+        result.put("opened", openResult.opened);
+        result.put("exact", openResult.exact);
+        result.put("reason", openResult.reason);
+        call.resolve(result);
+    }
+
     private boolean isNotificationListenerEnabled(Context context) {
         String enabledListeners = Settings.Secure.getString(
                 context.getContentResolver(),

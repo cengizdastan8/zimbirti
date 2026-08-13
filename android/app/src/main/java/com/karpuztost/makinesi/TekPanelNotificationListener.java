@@ -1,6 +1,9 @@
 package com.karpuztost.makinesi;
 
 import android.app.Notification;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
@@ -8,10 +11,12 @@ import android.util.Log;
 
 public class TekPanelNotificationListener extends NotificationListenerService {
     private static final String TAG = "TekPanelListener";
+    private static volatile TekPanelNotificationListener activeInstance;
 
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();
+        activeInstance = this;
         Log.d(TAG, "connected");
 
         StatusBarNotification[] activeNotifications = getActiveNotifications();
@@ -21,6 +26,143 @@ public class TekPanelNotificationListener extends NotificationListenerService {
 
         for (StatusBarNotification activeNotification : activeNotifications) {
             processNotification(activeNotification);
+        }
+    }
+
+    @Override
+    public void onListenerDisconnected() {
+        if (activeInstance == this) {
+            activeInstance = null;
+        }
+        super.onListenerDisconnected();
+    }
+
+    public static OpenResult openOriginalNotification(
+            Context context,
+            String notificationKey,
+            String sourcePackage,
+            String senderName,
+            String messageText
+    ) {
+        TekPanelNotificationListener listener = activeInstance;
+        if (listener != null) {
+            OpenResult result = listener.openActiveNotification(
+                    notificationKey,
+                    sourcePackage,
+                    senderName,
+                    messageText
+            );
+            if (result.opened) {
+                return result;
+            }
+        }
+
+        String safePackage = safeStatic(sourcePackage);
+        if (!safePackage.isEmpty()) {
+            try {
+                Intent launchIntent = context.getPackageManager().getLaunchIntentForPackage(safePackage);
+                if (launchIntent != null) {
+                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    context.startActivity(launchIntent);
+                    return new OpenResult(true, false, "package_fallback");
+                }
+            } catch (Exception exception) {
+                Log.w(TAG, "package fallback failed package=" + safePackage, exception);
+            }
+        }
+        return new OpenResult(false, false, "notification_unavailable");
+    }
+
+    private OpenResult openActiveNotification(
+            String notificationKey,
+            String sourcePackage,
+            String senderName,
+            String messageText
+    ) {
+        StatusBarNotification[] activeNotifications;
+        try {
+            activeNotifications = getActiveNotifications();
+        } catch (Exception exception) {
+            return new OpenResult(false, false, "listener_unavailable");
+        }
+        if (activeNotifications == null) {
+            return new OpenResult(false, false, "notification_unavailable");
+        }
+
+        StatusBarNotification bestMatch = null;
+        int bestScore = 0;
+        for (StatusBarNotification candidate : activeNotifications) {
+            if (candidate == null || candidate.getNotification() == null) {
+                continue;
+            }
+            if (!safeStatic(sourcePackage).isEmpty() && !safeStatic(sourcePackage).equals(candidate.getPackageName())) {
+                continue;
+            }
+            int score = matchScore(candidate, notificationKey, senderName, messageText);
+            if (score > bestScore) {
+                bestScore = score;
+                bestMatch = candidate;
+            }
+        }
+
+        if (bestMatch == null || bestScore <= 0) {
+            return new OpenResult(false, false, "notification_unavailable");
+        }
+        PendingIntent contentIntent = bestMatch.getNotification().contentIntent;
+        if (contentIntent == null) {
+            return new OpenResult(false, false, "content_intent_missing");
+        }
+        try {
+            contentIntent.send();
+            return new OpenResult(true, true, "content_intent");
+        } catch (PendingIntent.CanceledException exception) {
+            Log.w(TAG, "content intent canceled key=" + bestMatch.getKey(), exception);
+            return new OpenResult(false, false, "content_intent_canceled");
+        }
+    }
+
+    private int matchScore(StatusBarNotification candidate, String notificationKey, String senderName, String messageText) {
+        if (!safeStatic(notificationKey).isEmpty() && safeStatic(notificationKey).equals(candidate.getKey())) {
+            return 100;
+        }
+        Bundle extras = candidate.getNotification().extras;
+        if (extras == null) {
+            return 0;
+        }
+        String title = charSequenceToString(extras.getCharSequence(Notification.EXTRA_TITLE));
+        String text = firstNonEmpty(
+                charSequenceToString(extras.getCharSequence(Notification.EXTRA_BIG_TEXT)),
+                textLinesToString(extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)),
+                charSequenceToString(extras.getCharSequence(Notification.EXTRA_TEXT))
+        );
+        int score = 0;
+        if (!safeStatic(senderName).isEmpty() && normalized(title).contains(normalized(senderName))) {
+            score += 20;
+        }
+        if (!safeStatic(messageText).isEmpty() &&
+                (normalized(text).contains(normalized(messageText)) || normalized(messageText).contains(normalized(text)))) {
+            score += 10;
+        }
+        return score;
+    }
+
+    private static String normalized(String value) {
+        return safeStatic(value).trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static String safeStatic(String value) {
+        return value == null ? "" : value;
+    }
+
+    public static final class OpenResult {
+        public final boolean opened;
+        public final boolean exact;
+        public final String reason;
+
+        OpenResult(boolean opened, boolean exact, String reason) {
+            this.opened = opened;
+            this.exact = exact;
+            this.reason = reason;
         }
     }
 
@@ -93,7 +235,8 @@ public class TekPanelNotificationListener extends NotificationListenerService {
                 title.trim().isEmpty() ? "Yakalanan mesaj" : title,
                 messageText,
                 java.time.Instant.ofEpochMilli(sbn.getPostTime()).toString(),
-                "notification"
+                "notification",
+                sbn.getKey()
         );
         Log.d(TAG, "accepted package=" + packageName + " title=" + title);
     }

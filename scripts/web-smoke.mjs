@@ -361,7 +361,8 @@ async function main() {
     const landscape = await evaluate(`({
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
       navVisible: Boolean(document.querySelector('.yum-bottom-nav')),
-      screenHeight: document.querySelector('.yum-screen')?.getBoundingClientRect().height
+      screenHeight: document.querySelector('.yum-screen')?.getBoundingClientRect().height,
+      viewportHeight: window.innerHeight
     })`);
     const landscapeCapture = await cdp.send("Page.captureScreenshot", { format: "png" });
     writeFileSync(resolve("out", "pofuduk-landscape.png"), Buffer.from(landscapeCapture.data, "base64"));
@@ -425,7 +426,7 @@ async function main() {
       channelToggle.changed,
       landscape.hasNoOverflow,
       landscape.navVisible,
-      landscape.screenHeight >= 390,
+      Math.abs(landscape.screenHeight - landscape.viewportHeight) <= 1,
       corruptedStorageFallback.storedCount === 0,
       corruptedStorageFallback.hasBrand,
       corruptedStorageFallback.hasNoOverflow,

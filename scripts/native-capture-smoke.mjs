@@ -87,6 +87,14 @@ const checks = {
   bridgeRebind:
     plugin.includes("requestNotificationListenerRebind") &&
     plugin.includes("NotificationListenerService.requestRebind"),
+  capturesNotificationKey:
+    listener.includes("sbn.getKey()") &&
+    store.includes('message.put("notificationKey"'),
+  opensOriginalNotification:
+    plugin.includes("openOriginalNotification") &&
+    listener.includes("contentIntent.send()") &&
+    listener.includes("getActiveNotifications()") &&
+    listener.includes("getLaunchIntentForPackage"),
 };
 
 const failed = Object.entries(checks)

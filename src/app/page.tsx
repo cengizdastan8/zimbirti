@@ -86,6 +86,8 @@ type InboxMessage = {
 
   sourcePackage?: string;
 
+  notificationKey?: string;
+
   senderName: string;
 
   messageText: string;
@@ -151,6 +153,8 @@ type NativeCapturedMessage = {
 
   sourcePackage?: string;
 
+  notificationKey?: string;
+
   senderName: string;
 
   messageText: string;
@@ -202,6 +206,13 @@ type NativeInboxPlugin = {
   }>;
 
   requestNotificationListenerRebind?: () => Promise<void>;
+
+  openOriginalNotification?: (options: {
+    notificationKey?: string;
+    sourcePackage: string;
+    senderName: string;
+    messageText: string;
+  }) => Promise<{ opened: boolean; exact: boolean; reason: string }>;
 
 };
 
@@ -1058,6 +1069,8 @@ const normalizeStoredMessage = (value: unknown): InboxMessage | null => {
 
     sourcePackage: String(item.sourcePackage ?? ""),
 
+    notificationKey: String(item.notificationKey ?? ""),
+
     senderName,
 
     messageText,
@@ -1129,6 +1142,8 @@ const fromNativeMessage = (message: NativeCapturedMessage): InboxMessage | null 
     sourceApp,
 
     sourcePackage: String(message.sourcePackage ?? ""),
+
+    notificationKey: String(message.notificationKey ?? ""),
 
     senderName,
 
@@ -2232,6 +2247,31 @@ export default function Home() {
     }
   }, []);
 
+  const openConversation = useCallback(async (conversation: Conversation) => {
+    const message = conversation.latestMessage;
+    if (
+      Capacitor.isNativePlatform() &&
+      message.captureMethod === "notification" &&
+      message.sourcePackage &&
+      NativeInbox.openOriginalNotification
+    ) {
+      try {
+        const result = await NativeInbox.openOriginalNotification({
+          notificationKey: message.notificationKey,
+          sourcePackage: message.sourcePackage,
+          senderName: message.senderName,
+          messageText: message.messageText,
+        });
+        if (result.opened) {
+          return;
+        }
+      } catch {
+        // The local conversation remains available when Android cannot route the source notification.
+      }
+    }
+    setSelectedConversationId(conversation.id);
+  }, []);
+
 
 
   const syncCapturedMessages = useCallback(async () => {
@@ -2992,7 +3032,7 @@ export default function Home() {
                         type="button"
                         className={`yum-conversation-row ${conversation.unreadCount > 0 ? "is-unread" : ""}`}
                         data-source={message.sourceApp}
-                        onClick={() => setSelectedConversationId(conversation.id)}
+                        onClick={() => void openConversation(conversation)}
                       >
                         <span className={`yum-avatar yum-avatar-${sourceClass}`}>
                           {appIcon ? <img src={`data:image/png;base64,${appIcon}`} alt="" /> : conversation.senderName.trim().charAt(0).toLocaleUpperCase("tr-TR") || "?"}
@@ -3034,7 +3074,7 @@ export default function Home() {
                   <button
                     key={conversation.id}
                     type="button"
-                    onClick={() => setSelectedConversationId(conversation.id)}
+                    onClick={() => void openConversation(conversation)}
                   >
                     <i />
                     <span><strong>{conversation.senderName}</strong><small>{conversation.latestMessage.messageText}</small></span>
