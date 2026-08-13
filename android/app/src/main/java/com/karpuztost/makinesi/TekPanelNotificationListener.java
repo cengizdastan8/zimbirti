@@ -2,8 +2,10 @@ package com.karpuztost.makinesi;
 
 import android.app.Notification;
 import android.app.PendingIntent;
+import android.app.ActivityOptions;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
@@ -113,7 +115,21 @@ public class TekPanelNotificationListener extends NotificationListenerService {
             return new OpenResult(false, false, "content_intent_missing");
         }
         try {
-            contentIntent.send();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ActivityOptions options = ActivityOptions.makeBasic();
+                if (Build.VERSION.SDK_INT >= 36) {
+                    options.setPendingIntentBackgroundActivityStartMode(
+                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE
+                    );
+                } else {
+                    options.setPendingIntentBackgroundActivityStartMode(
+                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                    );
+                }
+                contentIntent.send(this, 0, null, null, null, null, options.toBundle());
+            } else {
+                contentIntent.send();
+            }
             return new OpenResult(true, true, "content_intent");
         } catch (PendingIntent.CanceledException exception) {
             Log.w(TAG, "content intent canceled key=" + bestMatch.getKey(), exception);

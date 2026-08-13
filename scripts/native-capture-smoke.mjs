@@ -93,6 +93,8 @@ const checks = {
   opensOriginalNotification:
     plugin.includes("openOriginalNotification") &&
     listener.includes("contentIntent.send()") &&
+    listener.includes("setPendingIntentBackgroundActivityStartMode") &&
+    listener.includes("MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE") &&
     listener.includes("getActiveNotifications()") &&
     listener.includes("getLaunchIntentForPackage"),
 };
