@@ -200,6 +200,17 @@ async function main() {
       hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
     })`);
 
+    const neutralLegacyOutlines = await evaluate(`(() => {
+      const probe = document.createElement('article');
+      probe.className = 'platform-card';
+      probe.dataset.source = 'WhatsApp';
+      document.body.appendChild(probe);
+      const borderColor = getComputedStyle(probe).borderColor;
+      const sourceStripe = getComputedStyle(probe, '::before').display;
+      probe.remove();
+      return { borderColor, sourceStripe };
+    })()`);
+
     const messages = [
       {
         id: "native-whatsapp-1",
@@ -371,6 +382,7 @@ async function main() {
       detailEdited,
       initial,
       landscape,
+      neutralLegacyOutlines,
       searchResult,
       seeded,
       filterColors,
@@ -384,6 +396,8 @@ async function main() {
       initial.hasNoLegacyClutter,
       initial.isDark,
       initial.hasNoOverflow,
+      neutralLegacyOutlines.borderColor === 'rgba(255, 255, 255, 0.1)',
+      neutralLegacyOutlines.sourceStripe === 'none',
       seeded.rowCount === 3,
       seeded.hasMessages,
       seeded.hasChannelBadges,

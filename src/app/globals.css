@@ -294,6 +294,20 @@ body {
 .platform-card[data-source="Facebook"]::before,
 .platform-card[data-source="SMS"]::before { background: var(--facebook); }
 
+/* Source identity belongs to icons and labels, not decorative card outlines. */
+.platform-card,
+.platform-card[data-source="WhatsApp"],
+.platform-card[data-source="Instagram"],
+.platform-card[data-source="Facebook"],
+.platform-card[data-source="SMS"] {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.platform-card::before,
+.platform-card[data-source]::before {
+  display: none;
+}
+
 .work-badge,
 .detail-chip {
   display: inline-flex;
