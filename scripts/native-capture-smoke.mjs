@@ -21,6 +21,7 @@ const mainActivity = readFileSync(
   "utf8",
 );
 const manifest = readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
+const appGradle = readFileSync("android/app/build.gradle", "utf8");
 
 const requiredPackages = [
   "com.whatsapp",
@@ -48,6 +49,11 @@ const checks = {
     channelStore.includes("getInstalledApplications") &&
     channelStore.includes("isSelectableApplication") &&
     channelStore.includes("ApplicationInfo.FLAG_SYSTEM"),
+  iconDerivedAccentColors:
+    appGradle.includes("androidx.palette:palette:1.0.0") &&
+    channelStore.includes("Palette.from(bitmap)") &&
+    channelStore.includes('item.put("accentColor"') &&
+    channelStore.includes("KEY_ACCENT_COLORS"),
   channelStore:
     channelStore.includes("readChannels") &&
     channelStore.includes("saveEnabledPackages") &&

@@ -19,15 +19,19 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.util.Base64;
+import androidx.palette.graphics.Palette;
 import java.io.ByteArrayOutputStream;
+import java.util.Locale;
 
 public final class TekPanelChannelStore {
     private static final String PREFS_NAME = "tekpanel_channel_store";
     private static final String KEY_ENABLED_PACKAGES = "enabled_packages";
     private static final String KEY_DISCOVERED = "discovered_packages_v2";
+    private static final String KEY_ACCENT_COLORS = "accent_colors_v1";
 
     // Bilinen mesajlasma uygulamalari: ozel kaynak temasi alir ve varsayilan acik gelir.
     private static final Channel[] KNOWN_CHANNELS = new Channel[] {
@@ -116,6 +120,7 @@ public final class TekPanelChannelStore {
         JSONArray channels = new JSONArray();
         PackageManager packageManager = context.getPackageManager();
         Set<String> seen = new HashSet<>();
+        JSONObject accentColors = readAccentColors(context);
 
         // Once bilinen, kurulu kanallar.
         for (Channel channel : KNOWN_CHANNELS) {
@@ -124,7 +129,7 @@ public final class TekPanelChannelStore {
             }
             seen.add(channel.packageName);
             putChannel(context, channels, channel.label, channel.sourceApp, channel.packageName,
-                enabled.contains(channel.packageName));
+                enabled.contains(channel.packageName), accentColors);
         }
 
         // Sonra bildirim gondermis bilinmeyen uygulamalar.
@@ -137,9 +142,10 @@ public final class TekPanelChannelStore {
             }
             seen.add(pkg);
             String label = discovered.optString(pkg, prettyName(pkg));
-            putChannel(context, channels, label, "Diger", pkg, enabled.contains(pkg));
+            putChannel(context, channels, label, "Diger", pkg, enabled.contains(pkg), accentColors);
         }
 
+        prefs(context).edit().putString(KEY_ACCENT_COLORS, accentColors.toString()).apply();
         return channels;
     }
 
@@ -244,7 +250,8 @@ public final class TekPanelChannelStore {
         String label,
         String sourceApp,
         String packageName,
-        boolean enabled
+        boolean enabled,
+        JSONObject accentColors
     ) {
         JSONObject item = new JSONObject();
         try {
@@ -254,9 +261,12 @@ public final class TekPanelChannelStore {
             item.put("installed", true);
             item.put("enabled", enabled);
 
-            String iconBase64 = getBase64Icon(context, packageName);
-            if (iconBase64 != null) {
-                item.put("iconBase64", iconBase64);
+            AppVisual visual = getAppVisual(context, packageName, enabled, accentColors);
+            if (visual.iconBase64 != null) {
+                item.put("iconBase64", visual.iconBase64);
+            }
+            if (visual.accentColor != null) {
+                item.put("accentColor", visual.accentColor);
             }
 
             channels.put(item);
@@ -264,7 +274,12 @@ public final class TekPanelChannelStore {
         }
     }
 
-    private static String getBase64Icon(Context context, String packageName) {
+    private static AppVisual getAppVisual(
+        Context context,
+        String packageName,
+        boolean enabled,
+        JSONObject accentColors
+    ) {
         try {
             PackageManager pm = context.getPackageManager();
             Drawable icon = pm.getApplicationIcon(packageName);
@@ -291,12 +306,44 @@ public final class TekPanelChannelStore {
                 ByteArrayOutputStream baos = new ByteArrayOutputStream();
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, baos);
                 byte[] b = baos.toByteArray();
-                return Base64.encodeToString(b, Base64.NO_WRAP);
+                String iconBase64 = Base64.encodeToString(b, Base64.NO_WRAP);
+                String accentColor = accentColors.optString(packageName, "");
+                if (!isHexColor(accentColor) && enabled) {
+                    accentColor = extractAccentColor(bitmap);
+                    accentColors.put(packageName, accentColor);
+                }
+                return new AppVisual(
+                    iconBase64,
+                    isHexColor(accentColor) ? accentColor : null
+                );
             }
-        } catch (Exception e) {
-            // Log or ignore
+        } catch (Exception ignored) {
         }
-        return null;
+        return new AppVisual(null, null);
+    }
+
+    private static String extractAccentColor(Bitmap bitmap) {
+        int missing = Integer.MIN_VALUE;
+        Palette palette = Palette.from(bitmap).maximumColorCount(16).generate();
+        int color = palette.getVibrantColor(missing);
+        if (color == missing) {
+            color = palette.getDarkVibrantColor(missing);
+        }
+        if (color == missing) {
+            color = palette.getDominantColor(Color.rgb(148, 163, 184));
+        }
+
+        float[] hsv = new float[3];
+        Color.colorToHSV(color, hsv);
+        if (hsv[2] < 0.55f) {
+            hsv[2] = 0.65f;
+            color = Color.HSVToColor(hsv);
+        }
+        return String.format(Locale.US, "#%06X", color & 0xFFFFFF);
+    }
+
+    private static boolean isHexColor(String value) {
+        return value != null && value.matches("^#[0-9A-Fa-f]{6}$");
     }
 
     private static boolean isKnownPackage(String packageName) {
@@ -310,6 +357,18 @@ public final class TekPanelChannelStore {
 
     private static JSONObject readDiscovered(Context context) {
         String raw = prefs(context).getString(KEY_DISCOVERED, "");
+        if (raw == null || raw.trim().isEmpty()) {
+            return new JSONObject();
+        }
+        try {
+            return new JSONObject(raw);
+        } catch (JSONException ignored) {
+            return new JSONObject();
+        }
+    }
+
+    private static JSONObject readAccentColors(Context context) {
+        String raw = prefs(context).getString(KEY_ACCENT_COLORS, "");
         if (raw == null || raw.trim().isEmpty()) {
             return new JSONObject();
         }
@@ -384,6 +443,16 @@ public final class TekPanelChannelStore {
             this.label = label;
             this.sourceApp = sourceApp;
             this.packageName = packageName;
+        }
+    }
+
+    private static final class AppVisual {
+        private final String iconBase64;
+        private final String accentColor;
+
+        private AppVisual(String iconBase64, String accentColor) {
+            this.iconBase64 = iconBase64;
+            this.accentColor = accentColor;
         }
     }
 }

@@ -181,6 +181,8 @@ type ChannelSetting = {
 
   iconBase64?: string;
 
+  accentColor?: string;
+
 };
 
 
@@ -289,6 +291,8 @@ type NativeChannelSetting = {
   enabled?: boolean;
 
   iconBase64?: string;
+
+  accentColor?: string;
 
 };
 
@@ -656,6 +660,8 @@ const fallbackChannels: ChannelSetting[] = [
 
     sourceApp: "WhatsApp",
 
+    accentColor: "#25D366",
+
   },
 
   {
@@ -669,6 +675,8 @@ const fallbackChannels: ChannelSetting[] = [
     packageName: "com.whatsapp.w4b",
 
     sourceApp: "WhatsApp",
+
+    accentColor: "#25D366",
 
   },
 
@@ -684,6 +692,8 @@ const fallbackChannels: ChannelSetting[] = [
 
     sourceApp: "Instagram",
 
+    accentColor: "#E1306C",
+
   },
 
   {
@@ -697,6 +707,8 @@ const fallbackChannels: ChannelSetting[] = [
     packageName: "com.zhiliaoapp.musically",
 
     sourceApp: "TikTok",
+
+    accentColor: "#FF2E55",
 
   },
 
@@ -712,6 +724,8 @@ const fallbackChannels: ChannelSetting[] = [
 
     sourceApp: "X / Twitter",
 
+    accentColor: "#A3A3A3",
+
   },
 
   {
@@ -725,6 +739,8 @@ const fallbackChannels: ChannelSetting[] = [
     packageName: "com.facebook.orca",
 
     sourceApp: "Facebook",
+
+    accentColor: "#1877F2",
 
   },
 
@@ -740,9 +756,31 @@ const fallbackChannels: ChannelSetting[] = [
 
     sourceApp: "SMS",
 
+    accentColor: "#1877F2",
+
   },
 
 ];
+
+const fallbackAccentColors: Record<SourceApp, string> = {
+  WhatsApp: "#25D366",
+  Instagram: "#E1306C",
+  Facebook: "#1877F2",
+  TikTok: "#FF2E55",
+  "X / Twitter": "#A3A3A3",
+  SMS: "#1877F2",
+  Diger: "#94A3B8",
+};
+
+const accentColorForMessage = (
+  message: Pick<InboxMessage, "sourceApp" | "sourcePackage">,
+  channels: ChannelSetting[],
+) =>
+  channels.find((channel) =>
+    message.sourcePackage
+      ? channel.packageName === message.sourcePackage
+      : channel.sourceApp === message.sourceApp,
+  )?.accentColor ?? fallbackAccentColors[message.sourceApp];
 
 
 
@@ -857,6 +895,8 @@ const normalizeChannelSetting = (
     sourceApp: toSourceApp(value.sourceApp),
 
     iconBase64: typeof value.iconBase64 === "string" && value.iconBase64.trim() ? value.iconBase64.trim() : undefined,
+
+    accentColor: typeof value.accentColor === "string" && /^#[0-9a-f]{6}$/i.test(value.accentColor.trim()) ? value.accentColor.trim().toUpperCase() : undefined,
 
   };
 
@@ -3023,10 +3063,7 @@ export default function Home() {
                   visibleConversations.map((conversation) => {
                     const message = conversation.latestMessage;
                     const sourceClass = message.sourceApp.toLowerCase().replaceAll(" ", "-").replaceAll("/", "-");
-                    const appIcon = channels.find((channel) =>
-                      (message.sourcePackage && channel.packageName === message.sourcePackage) ||
-                      (!message.sourcePackage && channel.sourceApp === message.sourceApp),
-                    )?.iconBase64 ?? channels.find((channel) => channel.sourceApp === message.sourceApp && channel.iconBase64)?.iconBase64;
+                    const accentColor = accentColorForMessage(message, channels);
                     return (
                       <button
                         key={conversation.id}
@@ -3035,8 +3072,8 @@ export default function Home() {
                         data-source={message.sourceApp}
                         onClick={() => void openConversation(conversation)}
                       >
-                        <span className={`yum-avatar yum-avatar-${sourceClass}`}>
-                          {appIcon ? <img src={`data:image/png;base64,${appIcon}`} alt="" /> : conversation.senderName.trim().charAt(0).toLocaleUpperCase("tr-TR") || "?"}
+                        <span className="yum-avatar yum-avatar-dot" aria-hidden="true">
+                          <i className="yum-app-dot" style={{ backgroundColor: accentColor }} />
                         </span>
                         <span className="yum-row-copy">
                           <strong>{conversation.senderName}</strong>
@@ -3077,7 +3114,7 @@ export default function Home() {
                     type="button"
                     onClick={() => void openConversation(conversation)}
                   >
-                    <i />
+                    <i style={{ backgroundColor: accentColorForMessage(conversation.latestMessage, channels) }} />
                     <span><strong>{conversation.senderName}</strong><small>{conversation.latestMessage.messageText}</small></span>
                     <time>{new Date(conversation.latestMessage.receivedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</time>
                   </button>
