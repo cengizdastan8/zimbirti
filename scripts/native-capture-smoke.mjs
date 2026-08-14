@@ -43,6 +43,11 @@ const checks = {
   actionSendShare: mainActivity.includes("Intent.ACTION_SEND") && mainActivity.includes('"share"'),
   allowlistPackages: requiredPackages.every((packageName) => channelStore.includes(packageName)),
   manifestQueries: requiredPackages.every((packageName) => manifest.includes(packageName)),
+  broadPackageDiscovery:
+    manifest.includes("android.permission.QUERY_ALL_PACKAGES") &&
+    channelStore.includes("getInstalledApplications") &&
+    channelStore.includes("isSelectableApplication") &&
+    channelStore.includes("ApplicationInfo.FLAG_SYSTEM"),
   channelStore:
     channelStore.includes("readChannels") &&
     channelStore.includes("saveEnabledPackages") &&

@@ -6,7 +6,10 @@ import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.os.Build;
 import com.getcapacitor.JSArray;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -129,7 +132,7 @@ public final class TekPanelChannelStore {
         Iterator<String> keys = discovered.keys();
         while (keys.hasNext()) {
             String pkg = keys.next();
-            if (seen.contains(pkg)) {
+            if (seen.contains(pkg) || !isInstalled(packageManager, pkg)) {
                 continue;
             }
             seen.add(pkg);
@@ -142,17 +145,29 @@ public final class TekPanelChannelStore {
 
     public static synchronized JSONArray scanInstalledChannels(Context context) {
         PackageManager packageManager = context.getPackageManager();
-        Intent launcherIntent = new Intent(Intent.ACTION_MAIN);
-        launcherIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-        List<ResolveInfo> apps = packageManager.queryIntentActivities(launcherIntent, 0);
+        Set<String> launcherPackages = launcherPackages(packageManager);
+        List<ApplicationInfo> apps;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            apps = packageManager.getInstalledApplications(
+                PackageManager.ApplicationInfoFlags.of(PackageManager.MATCH_ALL)
+            );
+        } else {
+            apps = packageManager.getInstalledApplications(PackageManager.MATCH_ALL);
+        }
+
+        apps = new ArrayList<>(apps);
+        apps.sort(Comparator.comparing(
+            app -> applicationLabel(packageManager, app),
+            String.CASE_INSENSITIVE_ORDER
+        ));
 
         JSONObject discovered = readDiscovered(context);
-        for (ResolveInfo app : apps) {
-            if (app == null || app.activityInfo == null) {
+        for (ApplicationInfo app : apps) {
+            if (app == null || !isSelectableApplication(app, launcherPackages)) {
                 continue;
             }
 
-            String packageName = safe(app.activityInfo.packageName);
+            String packageName = safe(app.packageName);
             if (packageName.isEmpty()
                     || packageName.equals(context.getPackageName())
                     || isKnownPackage(packageName)
@@ -160,20 +175,43 @@ public final class TekPanelChannelStore {
                 continue;
             }
 
-            CharSequence label = app.loadLabel(packageManager);
             try {
-                discovered.put(
-                        packageName,
-                        label == null || label.length() == 0
-                                ? prettyName(packageName)
-                                : label.toString()
-                );
+                discovered.put(packageName, applicationLabel(packageManager, app));
             } catch (JSONException ignored) {
             }
         }
 
         prefs(context).edit().putString(KEY_DISCOVERED, discovered.toString()).apply();
         return readChannels(context);
+    }
+
+    private static Set<String> launcherPackages(PackageManager packageManager) {
+        Intent launcherIntent = new Intent(Intent.ACTION_MAIN);
+        launcherIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> launchers = packageManager.queryIntentActivities(launcherIntent, 0);
+        Set<String> packages = new HashSet<>();
+        for (ResolveInfo launcher : launchers) {
+            if (launcher != null && launcher.activityInfo != null) {
+                packages.add(safe(launcher.activityInfo.packageName));
+            }
+        }
+        return packages;
+    }
+
+    private static boolean isSelectableApplication(
+        ApplicationInfo app,
+        Set<String> launcherPackages
+    ) {
+        boolean systemApp = (app.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+        boolean updatedSystemApp = (app.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0;
+        return !systemApp || updatedSystemApp || launcherPackages.contains(app.packageName);
+    }
+
+    private static String applicationLabel(PackageManager packageManager, ApplicationInfo app) {
+        CharSequence label = app.loadLabel(packageManager);
+        return label == null || label.length() == 0
+            ? prettyName(app.packageName)
+            : label.toString();
     }
 
     public static synchronized JSONArray saveEnabledPackages(Context context, JSArray packages) {

@@ -1934,7 +1934,10 @@ export default function Home() {
 
   }, [loadChannelSettings]);
 
-
+  const openInstalledChannelPicker = useCallback(() => {
+    setIsChannelPanelOpen(true);
+    void scanInstalledChannels();
+  }, [scanInstalledChannels]);
 
   const saveChannelSettings = useCallback(async (nextChannels: ChannelSetting[]) => {
 
@@ -2150,20 +2153,6 @@ export default function Home() {
     [channels, saveChannelSettings],
 
   );
-
-  const toggleYumSource = useCallback(
-    (sourceApp: SourceApp) => {
-      const matching = channels.filter((channel) => channel.sourceApp === sourceApp);
-      const shouldEnable = !matching.some((channel) => channel.enabled);
-      const nextChannels = channels.map((channel) =>
-        channel.sourceApp === sourceApp ? { ...channel, enabled: shouldEnable } : channel,
-      );
-      void saveChannelSettings(nextChannels);
-    },
-    [channels, saveChannelSettings],
-  );
-
-
 
   const toggleAllChannels = useCallback(() => {
 
@@ -2604,6 +2593,30 @@ export default function Home() {
 
   const sortedMessages = useMemo(() => sortByNewest(messages), [messages]);
 
+  const channelMessageCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const message of messages) {
+      const packageName = message.sourcePackage?.trim();
+      if (packageName) {
+        counts.set(packageName, (counts.get(packageName) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [messages]);
+
+  const rankedChannels = useMemo(
+    () =>
+      [...channels].sort((left, right) => {
+        const countDifference =
+          (channelMessageCounts.get(right.packageName) ?? 0) -
+          (channelMessageCounts.get(left.packageName) ?? 0);
+        return countDifference !== 0
+          ? countDifference
+          : left.label.localeCompare(right.label, "tr", { sensitivity: "base" });
+      }),
+    [channelMessageCounts, channels],
+  );
+
   const conversations = useMemo(
     () => groupMessagesIntoConversations(sortedMessages),
     [sortedMessages],
@@ -2893,18 +2906,6 @@ export default function Home() {
     const statusValue = selectedConversation?.latestMessage.status ?? "new";
     const statusLabel = statusValue === "new" ? "New" : statusValue === "closed" ? "Resolved" : "Open";
     const statusClass = statusValue === "new" ? "new" : statusValue === "closed" ? "resolved" : "open";
-    const sourceGroups = ([
-      { app: "WhatsApp" as SourceApp, label: "WhatsApp", className: "whatsapp", letter: "W" },
-      { app: "Instagram" as SourceApp, label: "Instagram", className: "instagram", letter: "I" },
-      { app: "Facebook" as SourceApp, label: "Facebook", className: "facebook", letter: "F" },
-    ]).map((source) => {
-      const matchingChannels = channels.filter((channel) => channel.sourceApp === source.app);
-      return {
-        ...source,
-        enabled: matchingChannels.some((channel) => channel.enabled),
-        iconBase64: matchingChannels.find((channel) => channel.iconBase64)?.iconBase64,
-      };
-    });
     const appScreen = selectedConversation ? (
       <section className={`yum-detail-screen yum-accent-${selectedConversation.sourceApp.toLowerCase()}`}>
         <header className="yum-detail-header">
@@ -3066,7 +3067,7 @@ export default function Home() {
               <div className="yum-stat-grid">
                 <article><strong className="is-pink">{unreadTotal}</strong><span>Unread</span></article>
                 <article><strong className="is-green">{openConversationTotal}</strong><span>Open</span></article>
-                <article><strong className="is-blue">{sourceGroups.filter((source) => source.enabled).length}</strong><span>Channels</span></article>
+                <article><strong className="is-blue">{enabledChannelCount}</strong><span>Channels</span></article>
               </div>
               <p className="yum-section-label">Priority</p>
               <div className="yum-priority-list">
@@ -3087,30 +3088,36 @@ export default function Home() {
           ) : (
             <div className="yum-channels-view">
               <div className="yum-channel-list">
-                {sourceGroups.map((source) => (
+                {rankedChannels.filter((channel) => channel.enabled).map((channel) => {
+                  const sourceClass = channel.sourceApp.toLowerCase().replaceAll(" ", "-").replaceAll("/", "-");
+                  const messageCount = channelMessageCounts.get(channel.packageName) ?? 0;
+                  return (
                     <button
-                      key={source.app}
+                      key={channel.packageName}
                       type="button"
                       className="yum-channel-row"
-                      onClick={() => toggleYumSource(source.app)}
-                      aria-pressed={source.enabled}
+                      data-package={channel.packageName}
+                      onClick={() => toggleChannel(channel.packageName)}
+                      aria-pressed={channel.enabled}
                     >
-                      <span className={`yum-channel-icon yum-avatar-${source.className}`}>
-                        {source.iconBase64 ? <img src={`data:image/png;base64,${source.iconBase64}`} alt="" /> : source.letter}
+                      <span className={`yum-channel-icon yum-avatar-${sourceClass}`}>
+                        {channel.iconBase64 ? <img src={`data:image/png;base64,${channel.iconBase64}`} alt="" /> : channel.label.charAt(0).toLocaleUpperCase("tr-TR")}
                       </span>
                       <span className="yum-channel-copy">
-                        <strong>{source.label}</strong>
-                        <small className={`yum-source-${source.className}`}>
-                          {source.enabled ? "Connected" : "Disconnected"}
+                        <strong>{channel.label}</strong>
+                        <small className={`yum-source-${sourceClass}`}>
+                          {messageCount > 0 ? `${messageCount} messages` : "Connected"}
                         </small>
                       </span>
-                      <span className={`yum-switch yum-switch-${source.className}`} data-on={source.enabled}>
+                      <span className={`yum-switch yum-switch-${sourceClass}`} data-on={channel.enabled}>
                         <i />
                       </span>
                     </button>
-                ))}
+                  );
+                })}
+                {enabledChannelCount === 0 ? <div className="yum-empty-state">No channels connected.</div> : null}
               </div>
-              <button type="button" className="yum-add-channel" onClick={() => void scanInstalledChannels()}><span>+</span> Add channel</button>
+              <button type="button" className="yum-add-channel" onClick={openInstalledChannelPicker}><span>+</span> Add channel</button>
               <div className="yum-security-note"><strong>Your data stays private</strong><p>Messages are processed securely on this device.</p>{isNotificationAccessEnabled === false ? <button type="button" onClick={requestNotificationAccess}>Enable notification access</button> : null}</div>
             </div>
           )}
@@ -3142,6 +3149,52 @@ export default function Home() {
     return (
       <main className="yum-shell">
         <section className="yum-screen">{appScreen}</section>
+        {isChannelPanelOpen ? (
+          <div className="yum-picker-backdrop" role="presentation" onClick={() => setIsChannelPanelOpen(false)}>
+            <section
+              className="yum-picker-sheet"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="yum-picker-title"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <header className="yum-picker-header">
+                <div>
+                  <h2 id="yum-picker-title">Add channel</h2>
+                  <p>{channels.length} apps - Most active first</p>
+                </div>
+                <button type="button" onClick={() => setIsChannelPanelOpen(false)} aria-label="Close channel picker">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg>
+                </button>
+              </header>
+              <div className="yum-picker-list">
+                {rankedChannels.map((channel) => {
+                  const messageCount = channelMessageCounts.get(channel.packageName) ?? 0;
+                  return (
+                    <button
+                      key={channel.packageName}
+                      type="button"
+                      className="yum-picker-row"
+                      data-package={channel.packageName}
+                      onClick={() => toggleChannel(channel.packageName)}
+                      aria-pressed={channel.enabled}
+                    >
+                      <span className="yum-picker-icon">
+                        {channel.iconBase64 ? <img src={`data:image/png;base64,${channel.iconBase64}`} alt="" /> : channel.label.charAt(0).toLocaleUpperCase("tr-TR")}
+                      </span>
+                      <span className="yum-picker-copy">
+                        <strong>{channel.label}</strong>
+                        <small>{messageCount > 0 ? `${messageCount} messages` : "No messages yet"}</small>
+                      </span>
+                      <span className="yum-switch" data-on={channel.enabled}><i /></span>
+                    </button>
+                  );
+                })}
+                {rankedChannels.length === 0 ? <div className="yum-empty-state">No apps found.</div> : null}
+              </div>
+            </section>
+          </div>
+        ) : null}
       </main>
     );
   }

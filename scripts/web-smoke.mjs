@@ -224,6 +224,17 @@ async function main() {
         priority: "high",
       },
       {
+        id: "native-whatsapp-2",
+        sourceApp: "WhatsApp",
+        sourcePackage: "com.whatsapp",
+        senderName: "Cem Usta",
+        messageText: "Saat 15 uygun olur mu?",
+        receivedAt: new Date(Date.now() - 1800000).toISOString(),
+        captureMethod: "notification",
+        status: "new",
+        priority: "medium",
+      },
+      {
         id: "native-instagram-1",
         sourceApp: "Instagram",
         sourcePackage: "com.instagram.android",
@@ -336,19 +347,39 @@ async function main() {
     await evaluate(`Array.from(document.querySelectorAll('.yum-bottom-nav button')).find((button) => button.innerText.includes('Channels'))?.click(); true`);
     await sleep(200);
     const channels = await evaluate(`(() => {
-      const first = document.querySelector('.yum-channel-row');
+      const first = document.querySelector('.yum-channel-row[data-package="com.whatsapp"]');
       const before = first?.getAttribute('aria-pressed');
       first?.click();
       return {
         before,
         rowCount: document.querySelectorAll('.yum-channel-row').length,
+        firstPackage: first?.getAttribute('data-package'),
         hasScan: document.body.innerText.includes('Add channel'),
         hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
       };
     })()`);
     await sleep(250);
+    await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => (button.textContent || '').includes('Add channel'))?.click(); true`);
+    await sleep(300);
+    const picker = await evaluate(`(() => {
+      const rows = Array.from(document.querySelectorAll('.yum-picker-row'));
+      const whatsapp = document.querySelector('.yum-picker-row[data-package="com.whatsapp"]');
+      const before = whatsapp?.getAttribute('aria-pressed');
+      whatsapp?.click();
+      return {
+        hasDialog: Boolean(document.querySelector('.yum-picker-sheet[role="dialog"]')),
+        rowCount: rows.length,
+        firstPackage: rows[0]?.getAttribute('data-package'),
+        firstCount: rows[0]?.querySelector('small')?.textContent,
+        before,
+        hasNoOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
+      };
+    })()`);
+    const pickerCapture = await cdp.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(resolve("out", "singlepanel-channel-picker.png"), Buffer.from(pickerCapture.data, "base64"));
+    await sleep(250);
     const channelToggle = await evaluate(`({
-      changed: document.querySelector('.yum-channel-row')?.getAttribute('aria-pressed') !== ${JSON.stringify(channels.before)}
+      changed: document.querySelector('.yum-picker-row[data-package="com.whatsapp"]')?.getAttribute('aria-pressed') !== ${JSON.stringify(picker.before)}
     })`);
 
     await cdp.send("Emulation.setDeviceMetricsOverride", {
@@ -384,6 +415,7 @@ async function main() {
       initial,
       landscape,
       neutralLegacyOutlines,
+      picker,
       searchResult,
       seeded,
       filterColors,
@@ -421,8 +453,15 @@ async function main() {
       stats.hasPriority,
       stats.hasNoOverflow,
       channels.rowCount >= 3,
+      channels.firstPackage === 'com.whatsapp',
       channels.hasScan,
       channels.hasNoOverflow,
+      picker.hasDialog,
+      picker.rowCount >= 7,
+      picker.firstPackage === 'com.whatsapp',
+      picker.firstCount === '2 messages',
+      picker.before === 'false',
+      picker.hasNoOverflow,
       channelToggle.changed,
       landscape.hasNoOverflow,
       landscape.navVisible,
