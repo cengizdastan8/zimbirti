@@ -1227,6 +1227,20 @@ const fromNativeMessage = (message: NativeCapturedMessage): InboxMessage | null 
 
 const readStoredMessages = () => {
 
+  const resetCorruptedStorage = () => {
+
+    try {
+
+      localStorage.setItem(STORAGE_KEY, "[]");
+
+    } catch {
+
+      // Storage can be unavailable in restricted browser contexts.
+
+    }
+
+  };
+
   try {
 
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -1236,6 +1250,8 @@ const readStoredMessages = () => {
 
 
     if (!Array.isArray(parsed)) {
+
+      resetCorruptedStorage();
 
       return [];
 
@@ -1250,6 +1266,8 @@ const readStoredMessages = () => {
       .filter((message): message is InboxMessage => Boolean(message));
 
   } catch {
+
+    resetCorruptedStorage();
 
     return [];
 

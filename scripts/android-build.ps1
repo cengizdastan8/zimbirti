@@ -23,8 +23,7 @@ function Find-JavaHome {
     (Join-Path $env:TEMP "tekpanel-jdk21\jdk-21*"),
     (Join-Path $env:TEMP "tekpanel-jdk21\jdk-21.0.11+10"),
     "C:\Program Files\Eclipse Adoptium\jdk-21*",
-    "C:\Program Files\Java\jdk-21*",
-    "C:\Program Files\Java\jdk-17*"
+    "C:\Program Files\Java\jdk-21*"
   )
 
   foreach ($candidate in $candidates) {
@@ -34,7 +33,7 @@ function Find-JavaHome {
       $awtDll = Join-Path $path "bin\awt.dll"
       if ((Test-Path $javaExe) -and (Test-Path $keytoolExe) -and (Test-Path $awtDll)) {
         $major = Get-JavaMajorVersion $javaExe
-        if ($major -ge 17 -and $major -le 24) {
+        if ($major -ge 21 -and $major -le 24) {
           return $path.Path
         }
       }
@@ -120,7 +119,13 @@ Write-Output "Using ANDROID_HOME=$sdkRoot"
 
 Push-Location android
 try {
-  .\gradlew.bat assembleDebug
+  foreach ($task in @("clean", "lintDebug", "testDebugUnitTest", "assembleDebug")) {
+    Write-Output "Running Gradle task: $task"
+    & .\gradlew.bat --no-daemon --max-workers=1 $task
+    if ($LASTEXITCODE -ne 0) {
+      throw "Android verification task '$task' failed with exit code $LASTEXITCODE."
+    }
+  }
 } finally {
   Pop-Location
 }

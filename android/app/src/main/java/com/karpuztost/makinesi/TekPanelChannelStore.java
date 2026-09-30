@@ -155,10 +155,10 @@ public final class TekPanelChannelStore {
         List<ApplicationInfo> apps;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             apps = packageManager.getInstalledApplications(
-                PackageManager.ApplicationInfoFlags.of(PackageManager.MATCH_ALL)
+                PackageManager.ApplicationInfoFlags.of(0L)
             );
         } else {
-            apps = packageManager.getInstalledApplications(PackageManager.MATCH_ALL);
+            apps = packageManager.getInstalledApplications(0);
         }
 
         apps = new ArrayList<>(apps);

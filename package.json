@@ -11,7 +11,7 @@
     "test:native": "node scripts/native-capture-smoke.mjs",
     "mobile:sync": "npm run build && cap sync android",
     "mobile:open": "cap open android",
-    "android:build": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android-build.ps1",
+    "android:build": "npm run mobile:sync && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android-build.ps1",
     "android:release": "npm run mobile:sync && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/android-release-bundle.ps1",
     "android:watch": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/watch-android-capture.ps1",
     "android:fix-miui": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fix-miui-notification.ps1"
