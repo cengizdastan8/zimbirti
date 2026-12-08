@@ -309,3 +309,17 @@ async def test_avail_schedule_survives_transient_errors_and_stamps_l2():
     probe.status = "rate_limited"
     await c.check("oasis", "available")
     assert c._avail_l2_at["oasis"] == clk.t  # geçici limit takvimi silmez
+
+
+async def test_manual_dene_tool_against_mock(ig, tmp_path, monkeypatch):
+    from avci import dene
+    base, mod = ig
+    mod.STATE.update({"oasis": "free"})
+    monkeypatch.setenv("AVCI_CONFIG", str(tmp_path / "yok.json"))
+    monkeypatch.setenv("AVCI_SIGNUP_MODE", "http")  # testte Playwright tarayıcısı yok
+    lines = []
+    ok = await dene.run(["sport", "oasis"], form=True, base_url=base, out=lines.append)
+    text = "\n".join(lines)
+    assert ok and "ÇALIŞIYOR" in text
+    assert "@sport" in text and "ALINMIŞ" in text
+    assert "BOŞ" in text  # oasis: profil yok + form 'kullanılabilir'

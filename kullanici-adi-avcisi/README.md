@@ -37,6 +37,10 @@ lehçesi**, Farsça, Hintçe, Çince (pinyin), Japonca (romaji), Korece, Rusça,
 
 Mac/Linux: `./kurulum.sh` sonra `./baslat.sh`.
 
+**Çalıştığını kendin gör:** `deneme.bat sport oasis` → önce kendini sınar (`@instagram` ALINMIŞ,
+rastgele uydurma ad PROFİL YOK çıkmalı → "Yöntem ÇALIŞIYOR"), sonra yazdığın adların sonucunu gösterir.
+Kayıt formuna da sormak için: `deneme.bat oasis --form`.
+
 ## 2. Telefona bildirim (2 dakika) — evde olmasan da gelir
 1. Play Store'dan **ntfy** uygulamasını kur.
 2. Paneldeki **Telefon** sekmesindeki ikinci QR kodu telefon kamerasıyla okut → tek dokunuşla abone olur.

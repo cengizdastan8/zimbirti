@@ -45,6 +45,9 @@ ntfy konusu:        avci-....
 
 ## 5. Gerçek Instagram'la çalıştığını doğrula (bu adım daha önce yapılamadı — en önemlisi)
 Uygulama geliştirildiği ortamdan gerçek Instagram'a erişemediği için **ilk gerçek deneme burada**.
+**Önce hızlı test:** `deneme.bat sport oasis` (veya `.venv\Scripts\python -m avci.dene sport oasis`;
+kayıt formunu da denemek için sona `--form`). Kendini sınamada `@instagram` → ALINMIŞ ve rastgele ad
+→ PROFİL YOK çıkmalı, altında "Yöntem ÇALIŞIYOR" yazmalı; `@sport` ALINMIŞ olmalı.
 İlk 5-10 dakikada panelde (veya `/api/state`) şunlara bak:
 - **Canlı** sekmesinde `ALINMIŞ` satırları akmalı (ör. `sport`, `apple`, `love` gibi yaygın kelimeler).
 - Arada `PROFİL YOK` → `DOĞRULANIYOR` → `BOŞ/ASKIDA` görülebilir; bu normal.
