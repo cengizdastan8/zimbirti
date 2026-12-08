@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Ad Avcısı</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <form id="loginForm" class="login-box">
+    <h1>Ad Avcısı</h1>
+    <p class="muted">Bilgisayardaki ekranda yazan giriş şifresini gir ya da QR kodu okut.</p>
+    <input id="loginToken" type="password" autocomplete="current-password" placeholder="Giriş şifresi" required>
+    <button class="btn primary" type="submit">Giriş</button>
+    <p id="loginErr" class="err" hidden>Şifre yanlış.</p>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="top-row">
+      <div class="brand">
+        <span id="live" class="dot" title="Bağlantı"></span>
+        <h1>Ad Avcısı</h1>
+      </div>
+      <button id="pauseBtn" class="btn small" type="button">Duraklat</button>
+    </div>
+    <div class="stats" id="stats">
+      <div><b id="sFound">0</b><span>boş</span></div>
+      <div><b id="sHeld">0</b><span>askıda</span></div>
+      <div><b id="s24">0</b><span>24 saat</span></div>
+      <div><b id="sQueue">0</b><span>bekleyen</span></div>
+    </div>
+    <div id="banner" class="banner" hidden></div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="found" class="active">Bulunan</button>
+    <button role="tab" data-tab="live">Canlı</button>
+    <button role="tab" data-tab="watch">İzleme</button>
+    <button role="tab" data-tab="langs">Diller</button>
+    <button role="tab" data-tab="connect">Telefon</button>
+  </nav>
+
+  <main>
+    <section id="tab-found" class="tab active">
+      <ul id="foundList" class="rows"></ul>
+      <p id="foundEmpty" class="empty">Henüz boş ad yok. Tarama sürüyor.</p>
+    </section>
+
+    <section id="tab-live" class="tab">
+      <h2 class="sec">Olaylar</h2>
+      <ul id="eventList" class="rows compact"></ul>
+      <p id="eventEmpty" class="empty">Henüz olay yok.</p>
+      <h2 class="sec">Son kontroller</h2>
+      <ul id="recentList" class="rows compact"></ul>
+      <p id="engineInfo" class="muted small-text"></p>
+    </section>
+
+    <section id="tab-watch" class="tab">
+      <form id="addForm" class="add">
+        <input id="addInput" placeholder="oasis, sport, habibi ..." autocomplete="off" autocapitalize="none">
+        <button class="btn primary" type="submit">Ekle</button>
+      </form>
+      <p class="muted small-text">Eklenen adlar 10 dakikada bir denenir.</p>
+      <input id="searchInput" class="search" placeholder="Listede ara" autocomplete="off" autocapitalize="none">
+      <ul id="searchList" class="rows compact"></ul>
+      <h2 class="sec">İzlenenler</h2>
+      <ul id="watchList" class="rows compact"></ul>
+      <p id="watchEmpty" class="empty">İzleme listen boş.</p>
+    </section>
+
+    <section id="tab-langs" class="tab">
+      <div class="lang-actions">
+        <button id="langAll" class="btn small" type="button">Hepsi</button>
+        <button id="langNone" class="btn small" type="button">Hiçbiri</button>
+        <button id="langSave" class="btn small primary" type="button">Kaydet</button>
+      </div>
+      <ul id="langList" class="rows compact"></ul>
+    </section>
+
+    <section id="tab-connect" class="tab">
+      <div class="panel">
+        <h2>1. Paneli telefonda aç</h2>
+        <p class="muted">Telefon kamerasıyla okut. Açılınca tarayıcı menüsünden <b>Ana ekrana ekle</b>.</p>
+        <div id="loginQr" class="qr"></div>
+        <p class="mono small-text wrap" id="loginUrl"></p>
+        <p class="muted small-text" id="urlHint"></p>
+      </div>
+      <div class="panel">
+        <h2>2. Bildirimleri telefona al</h2>
+        <p class="muted">Play Store'dan <b>ntfy</b> uygulamasını kur. Sonra bu QR'ı telefon kamerasıyla okut (tek dokunuşla abone olur) ya da ntfy'de <b>+</b> → konu adını yaz → Abone ol.</p>
+        <p class="mono big wrap" id="ntfyTopic"></p>
+        <div id="ntfyQr" class="qr"></div>
+        <a id="ntfyLink" class="btn" style="display:grid;place-items:center;text-decoration:none">Bu telefondaysan: ntfy'de aç</a>
+        <p class="muted small-text">ntfy'de konunun ayarlarından <b>Anında teslim</b>'i aç, pil optimizasyonundan çıkar.</p>
+        <button id="testNotify" class="btn" type="button">Test bildirimi gönder</button>
+        <p id="testResult" class="muted small-text"></p>
+      </div>
+      <div class="panel">
+        <h2>3. Telegram (isteğe bağlı)</h2>
+        <p class="muted" id="tgInfo"></p>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="toast" class="toast" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

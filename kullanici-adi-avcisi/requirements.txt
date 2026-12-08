@@ -1,0 +1,8 @@
+# Uygulamayı çalıştırmak için (Python 3.11+)
+fastapi>=0.135
+uvicorn[standard]>=0.30
+httpx>=0.27
+curl_cffi>=0.7,<0.17   # Chrome TLS parmak izi; 0.17 DNS sorunu (araştırma)
+playwright>=1.45       # kayıt formu doğrulaması (L2); kurulumdan sonra: python -m playwright install chromium
+segno>=1.6             # QR kod
+anyascii>=0.3
