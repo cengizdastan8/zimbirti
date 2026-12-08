@@ -76,14 +76,17 @@ Komutlar: `/durum`, `/bulunanlar`, `/ekle oasis sport`, `/ara kelime`, `/durdur`
 
 ## 5. Panel
 - **Bulunan:** boş/düşen adlar (Kopyala · Instagram'da al · ★ izle).
-- **Canlı:** olaylar (DÜŞTÜ / BOŞ / SERBEST? / KAPILDI) ve son kontroller.
+- **Canlı:** olaylar (DÜŞTÜ / BOŞ / SERBEST? / GİTTİ) ve son kontroller. Bağlantı kopup gelirse
+  (Wi-Fi ↔ 4G) arada kaçan olaylar kendiliğinden getirilir; bilgisayar kapalıysa panel
+  "Bilgisayara ulaşılamıyor" der ve açılınca kendiliğinden bağlanır.
 - **İzleme:** kendi istediğin adları ekle (`oasis, apple, habibi`) — 10 dakikada bir denenir.
 - **Diller:** hangi dillerin taranacağını seç (ör. sadece Arapça + Körfez + İngilizce).
 - **Telefon:** QR kodlar, ntfy kurulumu, test bildirimi.
 
 Durumlar: **ALINMIŞ** · **PROFİL YOK** (doğrulama sırada) · **DOĞRULANIYOR** · **BOŞ** ·
 **ASKIDA** (hesap görünmüyor ama Instagram adı vermiyor: banlı, devre dışı, 14 günlük bekleme veya
-rezerve — günlük yeniden denenir, serbest kalınca bildirim gelir).
+rezerve — günlük yeniden denenir, serbest kalınca bildirim gelir). **BOŞ** adlar 30 dakikada bir
+kontrol edilir (biri kaptıysa **GİTTİ** olur) ve yaklaşık 6 saatte bir kayıt formuyla yeniden doğrulanır.
 
 ## 6. Ayarlar (`config.json`, ilk çalıştırmada oluşur)
 | Alan | Varsayılan | Açıklama |
