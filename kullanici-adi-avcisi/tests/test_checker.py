@@ -258,3 +258,14 @@ async def test_calibration_error_does_not_skip_next_calibration():
     with pytest.raises(RuntimeError):
         await p.check("x")
     assert p._since_cal >= p.calibrate_every  # bir sonraki kontrolde yine kalibre et
+
+
+async def test_available_is_reverified_with_l2_periodically():
+    clk = Clock()
+    s = FakeSignup({"oasis": "not_available", "__control__": "success"})
+    c = LayeredChecker(FakeProbe(), s, SlidingBudget(15, 1800, clock=clk), clock=clk)
+    c.reverify_every = 3
+    assert (await c.check("oasis", "available")).status == "available"
+    assert (await c.check("oasis", "available")).status == "available"
+    assert s.calls == []
+    assert (await c.check("oasis", "available")).status == "held"  # 3. kontrolde L2: artık askıda

@@ -494,6 +494,8 @@ class LayeredChecker:
         self.confirm_delay = confirm_delay
         self.clock = clock
         self._not_sent = 0
+        self._avail_rechecks: dict[str, int] = {}
+        self.reverify_every = 12
 
     # L2 bekleyen durumlar: bütçe doluyken bunlar için L1 isteği bile atmaya gerek yok
     L2_WAITING = ("no_profile", "confirming", "held")
@@ -519,7 +521,16 @@ class LayeredChecker:
             return first
         # Zaten 'boş' bulunmuş bir ad hâlâ profilsizse bütçe harcamadan boş say
         if prev_status == "available":
-            return CheckResult("available", "hâlâ profil yok", layer="L1")
+            # Boş adlar 30 dk'da bir L1 ile izlenir; ~6 saatte bir (12. kontrolde) L2 ile yeniden
+            # doğrulanır: ad bu arada askıya alınmış/rezerve edilmiş olabilir.
+            n = self._avail_rechecks.get(username, 0) + 1
+            self._avail_rechecks[username] = n
+            if self.signup is None or n % self.reverify_every or not self.budget.available():
+                return CheckResult("available", "hâlâ profil yok", layer="L1")
+            res = await self._confirm(username)
+            if res.status == "no_profile":  # L2 karar veremedi: bilinen durumu koru
+                res.status, res.detail = "available", "hâlâ profil yok (L2 kararsız)"
+            return res
         if self.signup is None:
             return first
         if not self.budget.available():

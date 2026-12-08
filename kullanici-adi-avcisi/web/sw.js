@@ -1,6 +1,6 @@
 // PWA servis çalışanı: uygulama kabuğunu önbelleğe alır (ana ekrana eklenebilmesi için).
 // API ve canlı akış asla önbelleğe alınmaz.
-const CACHE = "avci-v2"; // kabuk değişince artır
+const CACHE = "avci-v3"; // kabuk değişince artır
 const SHELL = ["/", "/style.css", "/app.js", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -16,8 +16,15 @@ self.addEventListener("fetch", (e) => {
   // Önce ağ, olmazsa önbellek (bilgisayar kapalıyken de kabuk açılsın)
   e.respondWith(
     fetch(e.request, { cache: "no-cache" }).then((r) => {
-      const copy = r.clone();
-      if (r.ok) caches.open(CACHE).then((c) => c.put(e.request, copy));
+      if (r.ok) {
+        const copy = r.clone();
+        caches.open(CACHE).then((c) => c.put(e.request, copy));
+        return r;
+      }
+      // Tünel bilgisayara ulaşamayınca 502/530 döner: ham hata sayfası yerine kabuk açılsın,
+      // panel "Bilgisayara ulaşılamıyor" gösterip kendiliğinden yeniden denesin.
+      if (e.request.mode === "navigate" || r.status >= 500)
+        return caches.match(e.request).then((m) => m || caches.match("/")).then((m) => m || r);
       return r;
     }).catch(() => caches.match(e.request).then((m) => m || caches.match("/")))
   );

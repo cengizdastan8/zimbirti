@@ -181,7 +181,8 @@ def main(argv: list[str] | None = None) -> None:
     if cfg.telegram.token and not cfg.telegram.chat_id:
         print(f"  Telegram kurulumu: botuna şunu yaz ->  /start {code}")
     print("=" * 62 + "\n", flush=True)
-    uvicorn.run(app, host=cfg.host, port=cfg.port, log_level="warning")
+    uvicorn.run(app, host=cfg.host, port=cfg.port, log_level="warning",
+                timeout_graceful_shutdown=3)  # açık canlı akışlar kapanmayı geciktirmesin
 
 
 if __name__ == "__main__":

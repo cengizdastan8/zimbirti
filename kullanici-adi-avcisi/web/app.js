@@ -6,8 +6,10 @@ const LABEL = {
   unknown: "BEKLİYOR", confirming: "DOĞRULANIYOR",
 };
 const state = { tab: location.hash.replace("#", "") || "found", es: null, langs: [], paused: false,
-  lastMsg: 0, lastEventId: 0, started: false, esOpens: 0, esRetry: 0, bootRetry: 0 };
+  lastMsg: 0, lastEventId: 0, baseId: 0, seen: new Set(), started: false, esOpens: 0, esRetry: 0, bootRetry: 0 };
 const FOUND_KINDS = new Set(["dropped", "available"]);
+const FOUND_LIMIT = 200; // /api/found varsayılan sınırı
+const TABS = ["found", "live", "watch", "langs", "connect"];
 
 async function api(path, opts = {}) {
   const r = await fetch(path, {
@@ -17,6 +19,7 @@ async function api(path, opts = {}) {
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
   if (r.status === 401) { showLogin(); throw new Error("401"); }
+  if (r.status === 429) { showLogin("Çok fazla hatalı deneme. Doğru şifreyle hemen giriş yapabilirsin."); throw new Error("429"); }
   if (!r.ok) throw new Error(r.status + "");
   return r.json();
 }
@@ -39,8 +42,9 @@ function toast(msg) {
 function chip(status) { return `<span class="chip ${esc(status)}">${esc(LABEL[status] || status)}</span>`; }
 
 /* ---------- giriş ---------- */
-function showLogin() {
+function showLogin(msg) {
   $("#login").hidden = false; $("#app").hidden = true; $("#offline").hidden = true;
+  if (msg) { $("#loginErr").textContent = msg; $("#loginErr").hidden = false; }
   if (state.es) { state.es.close(); state.es = null; }
 }
 $("#loginForm").addEventListener("submit", async (e) => {
@@ -50,7 +54,7 @@ $("#loginForm").addEventListener("submit", async (e) => {
       body: JSON.stringify({ token: $("#loginToken").value.trim() }) });
     if (!r.ok) throw 0;
     $("#login").hidden = true; boot();
-  } catch { $("#loginErr").hidden = false; }
+  } catch { $("#loginErr").textContent = "Şifre yanlış."; $("#loginErr").hidden = false; }
 });
 
 /* ---------- sekmeler ---------- */
@@ -66,6 +70,11 @@ function setTab(name) {
   if (name === "connect") loadConnect();
 }
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
+// Bildirime dokununca servis çalışanı adresi /#found yapar: sekmeyi de değiştir
+window.addEventListener("hashchange", () => {
+  const t = location.hash.slice(1);
+  if (TABS.includes(t) && t !== state.tab && !$("#app").hidden) setTab(t);
+});
 
 /* ---------- üst durum ---------- */
 function renderState(s) {
@@ -105,7 +114,7 @@ async function refreshState() {
     const s = await api("/api/state"); renderState(s); renderRecent(s.recent || []);
     const avail = (s.stats && s.stats.by_status && s.stats.by_status.available) || 0;
     // Olay üretmeyen değişiklikler (boş -> askıda vb.) de listeye yansısın
-    if (state.tab === "found" && avail !== $("#foundList").children.length) loadFoundSoon();
+    if (state.tab === "found" && Math.min(avail, FOUND_LIMIT) !== $("#foundList").children.length) loadFoundSoon();
     return true;
   } catch { return false; }
 }
@@ -136,7 +145,7 @@ function removeFoundRow(u) {
   $("#foundEmpty").hidden = $("#foundList").children.length > 0;
 }
 async function loadFound() {
-  const rows = await api("/api/found");
+  const rows = await api("/api/found?limit=" + FOUND_LIMIT);
   $("#foundList").innerHTML = rows.map((r) => foundRow(r)).join("");
   $("#foundEmpty").hidden = rows.length > 0;
 }
@@ -159,7 +168,7 @@ document.addEventListener("click", async (e) => {
 const EVENT_TEXT = { dropped: "boşa düştü!", available: "boş bulundu", released: "hesap kalktı, doğrulanıyor", retaken: "biri kaptı" };
 function eventRow(e) {
   const sc = e.row ? `${e.row.score}/100` : "";
-  return `<li class="crow" data-u="${esc(e.username)}">${chip(e.kind)}<span class="n">@${esc(e.username)}</span><span class="t">${ago(e.ts)}</span>
+  return `<li class="crow" data-u="${esc(e.username)}" data-id="${Number(e.id) || 0}">${chip(e.kind)}<span class="n">@${esc(e.username)}</span><span class="t">${ago(e.ts)}</span>
     <span class="sub">${esc(EVENT_TEXT[e.kind] || e.kind)} ${sc ? "· " + sc : ""}</span></li>`;
 }
 function recentRow(c) {
@@ -247,10 +256,16 @@ $("#testNotify").addEventListener("click", async () => {
 
 /* ---------- canlı akış (SSE) ---------- */
 // Tek olay işleyici: canlı akış, yeniden bağlanınca yakalama ve yoklama yedeği hepsi bunu kullanır.
+function markSeen(id) {
+  state.seen.add(id);
+  if (state.seen.size > 500) state.seen.delete(state.seen.values().next().value);
+}
 function handleEvent(e, live) {
-  if (e.id <= state.lastEventId) return false;
-  state.lastEventId = e.id;
-  $("#eventList").insertAdjacentHTML("afterbegin", eventRow(e));
+  // Tek bir "en son id" yerine görülen id kümesi: yakalama isteğiyle yarışan canlı olay, kaçanları atlatmasın
+  if (e.id <= state.baseId || state.seen.has(e.id)) return false;
+  markSeen(e.id);
+  state.lastEventId = Math.max(state.lastEventId, e.id);
+  if (!$(`#eventList li[data-id="${Number(e.id) || 0}"]`)) $("#eventList").insertAdjacentHTML("afterbegin", eventRow(e));
   $("#eventEmpty").hidden = true;
   removeFoundRow(e.username); // aynı ad iki kez görünmesin; 'kapıldı' ise listeden çıksın
   if (FOUND_KINDS.has(e.kind)) {
@@ -268,7 +283,7 @@ function handleEvent(e, live) {
 async function catchUp() {
   try {
     const ev = await api("/api/events?limit=50");
-    ev.filter((e) => e.id > state.lastEventId).reverse().forEach((e) => handleEvent(e, false));
+    ev.slice().reverse().forEach((e) => handleEvent(e, false));
     return true;
   } catch { return false; }
 }
@@ -285,7 +300,7 @@ function connectStream() {
     // HTTP hata kodu (ör. tünel 502) EventSource'u kalıcı kapatır: kendimiz yeniden açarız
     if (es.readyState === EventSource.CLOSED && state.es === es && !$("#app").hidden) {
       const wait = Math.min(30000, 2000 * 2 ** state.esRetry++);
-      setTimeout(() => { if (state.es === es) connectStream(); }, wait);
+      setTimeout(() => reopenStream(es), wait);
     }
   };
   es.addEventListener("state", (m) => { state.lastMsg = Date.now(); $("#live").classList.add("on"); applyEngine(JSON.parse(m.data)); });
@@ -300,6 +315,17 @@ function connectStream() {
     state.lastMsg = Date.now();
     if (handleEvent(JSON.parse(m.data), true)) refreshState();
   });
+}
+// Önce ucuz bir istekle oturumu sına: 401/429 ise giriş ekranı açılır, kör deneme yapılmaz
+async function reopenStream(es) {
+  if (state.es !== es || $("#app").hidden) return;
+  try { await api("/api/state"); }
+  catch (err) {
+    if (err.message !== "401" && err.message !== "429")
+      setTimeout(() => reopenStream(es), Math.min(30000, 2000 * 2 ** state.esRetry++));
+    return;
+  }
+  if (state.es === es) connectStream();
 }
 function streamDead() { return !state.es || state.es.readyState === EventSource.CLOSED; }
 window.addEventListener("online", () => { if (state.started && !$("#app").hidden && streamDead()) connectStream(); });
@@ -338,7 +364,7 @@ async function boot() {
     $("#offline").hidden = true; $("#app").hidden = false; $("#login").hidden = true;
     renderState(s); renderRecent(s.recent || []);
   } catch (err) {
-    if (err.message === "401") return; // giriş ekranı gösterildi
+    if (err.message === "401" || err.message === "429") return; // giriş ekranı gösterildi
     // Bilgisayar kapalı / tünel 502 / telefon çevrimdışı: boş ekran yerine bilgi + otomatik tekrar
     $("#app").hidden = true; $("#offline").hidden = false;
     const wait = Math.min(30000, 3000 * 2 ** state.bootRetry++);
@@ -348,8 +374,13 @@ async function boot() {
   }
   state.bootRetry = 0;
   fixTabsTop();
-  setTab(["found", "live", "watch", "langs", "connect"].includes(state.tab) ? state.tab : "found");
-  try { const ev = await api("/api/events?limit=1"); if (ev.length) state.lastEventId = Math.max(state.lastEventId, ev[0].id); } catch {}
+  setTab(TABS.includes(state.tab) ? state.tab : "found");
+  try {
+    const ev = await api("/api/events?limit=1");
+    // açılıştan önceki olaylar için uyarı verme (yalnızca ilk açılışta)
+    if (ev.length && !state.started) state.baseId = ev[0].id;
+    if (ev.length) state.lastEventId = Math.max(state.lastEventId, ev[0].id);
+  } catch {}
   state.lastMsg = Date.now();
   connectStream();
   if (state.started) return; // yeniden girişte zamanlayıcılar ikinci kez kurulmasın
