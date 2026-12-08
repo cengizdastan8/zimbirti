@@ -5,6 +5,8 @@ kullanıcı adını (sport, oasis, habibi, sakura, shlonak, rafiki…) sırayla 
 **boşa düştüğünde** telefonuna anında bildirim atar, panelde gösterir ve **durmadan taramaya devam eder.**
 Panel telefondan canlı izlenir; evde değilken de çalışır.
 
+> Bilgisayarındaki yapay zekaya kurdurmak için: [`YAPAY-ZEKA-ICIN.md`](YAPAY-ZEKA-ICIN.md)
+>
 > Plan: [`PLAN.md`](PLAN.md) · Araştırma: [`docs/ARASTIRMA.md`](docs/ARASTIRMA.md) · Mimari: [`docs/MIMARI.md`](docs/MIMARI.md)
 
 ## Nasıl çalışır (kısaca)
