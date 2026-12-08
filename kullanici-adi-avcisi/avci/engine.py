@@ -140,7 +140,9 @@ class Engine:
                 t = defer(due[0]["status"]) if defer else None
                 if t is not None:
                     # L2 bütçesi dolu: istek atmadan ertele (hepsi aynı anda uyanmasın diye dağıt)
-                    self.db.postpone(due[0]["username"], t + random.uniform(5, 600))
+                    # 2. doğrulamayı bekleyen ad bütçe açılınca ilk sırada olsun
+                    spread = (1, 20) if due[0]["status"] == "confirming" else (30, 600)
+                    self.db.postpone(due[0]["username"], t + random.uniform(*spread))
                     continue
                 await self.limiter.wait()
                 if self.paused or self._stop.is_set():
