@@ -494,11 +494,30 @@ class LayeredChecker:
         self.confirm_delay = confirm_delay
         self.clock = clock
         self._not_sent = 0
-        self._avail_rechecks: dict[str, int] = {}
-        self.reverify_every = 12
+        self._avail_l2_at: dict[str, float] = {}  # boş adın son L2 doğrulama zamanı (yaklaşık)
+        self.reverify_after = 6 * 3600
 
     # L2 bekleyen durumlar: bütçe doluyken bunlar için L1 isteği bile atmaya gerek yok
     L2_WAITING = ("no_profile", "confirming", "held")
+
+    async def _recheck_available(self, username: str) -> CheckResult:
+        """Boş bulunmuş ad hâlâ profilsiz: normalde bütçe harcamadan boş say. Yaklaşık 6 saatte bir
+        L2 ile yeniden doğrula (bu arada askıya alınmış/rezerve edilmiş olabilir). Yeni adların
+        doğrulaması öncelikli: yalnızca bütçenin yarısından fazlası boşken yapılır."""
+        now = self.clock()
+        if username not in self._avail_l2_at:
+            # Bu oturumda ilk kez görülüyor: sık yeniden başlatılan bilgisayarda da sıra gelsin diye dağıt
+            self._avail_l2_at[username] = now - random.uniform(0, self.reverify_after)
+        due = now - self._avail_l2_at[username] >= self.reverify_after
+        if self.signup is None or not due or not self._spare_budget():
+            return CheckResult("available", "hâlâ profil yok", layer="L1")
+        self._avail_l2_at[username] = now
+        res = await self._confirm(username)
+        if res.status in ("available", "held"):
+            return res
+        # Kararsız/beklenmeyen L2 cevabı tek başına boş adı düşürmez; yarı sürede tekrar dene
+        self._avail_l2_at[username] = now - self.reverify_after / 2
+        return CheckResult("available", f"hâlâ profil yok (L2: {res.status})", layer="L1")
 
     def _spare_budget(self) -> bool:
         return self.budget.available() and len(self.budget.used) <= self.budget.limit // 2
@@ -516,27 +535,20 @@ class LayeredChecker:
                 "l1_blind": getattr(self.probe, "blind", False)}
 
     async def check(self, username: str, prev_status: str | None = None) -> CheckResult:
+        res = await self._check(username, prev_status)
+        if res.status != "available":
+            self._avail_l2_at.pop(username, None)
+        return res
+
+    async def _check(self, username: str, prev_status: str | None) -> CheckResult:
         try:
             first = await self.probe.check(username)
         except Exception as e:
             return CheckResult("error", f"L1 ağ: {type(e).__name__}", layer="L1")
         if first.status != "no_profile":
             return first
-        # Zaten 'boş' bulunmuş bir ad hâlâ profilsizse bütçe harcamadan boş say
         if prev_status == "available":
-            # Boş adlar 30 dk'da bir L1 ile izlenir; ~6 saatte bir (12. kontrolde) L2 ile yeniden
-            # doğrulanır: ad bu arada askıya alınmış/rezerve edilmiş olabilir.
-            # Yeni adların doğrulaması öncelikli: yalnızca bütçenin yarısından fazlası boşken yapılır,
-            # bütçe yoksa sayaç ilerlemez (bir sonraki kontrolde yeniden denenir).
-            n = min(self._avail_rechecks.get(username, 0) + 1, self.reverify_every)
-            self._avail_rechecks[username] = n
-            if self.signup is None or n < self.reverify_every or not self._spare_budget():
-                return CheckResult("available", "hâlâ profil yok", layer="L1")
-            self._avail_rechecks[username] = 0
-            res = await self._confirm(username)
-            if res.status == "no_profile":  # L2 karar veremedi: bilinen durumu koru
-                return CheckResult("available", "hâlâ profil yok (L2 kararsız)", layer="L1")
-            return res
+            return await self._recheck_available(username)
         if self.signup is None:
             return first
         if not self.budget.available():

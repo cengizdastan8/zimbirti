@@ -264,11 +264,14 @@ async def test_available_is_reverified_with_l2_periodically():
     clk = Clock()
     s = FakeSignup({"oasis": "not_available", "__control__": "success"})
     c = LayeredChecker(FakeProbe(), s, SlidingBudget(15, 1800, clock=clk), clock=clk)
-    c.reverify_every = 3
     assert (await c.check("oasis", "available")).status == "available"
+    c._avail_l2_at["oasis"] = clk.t  # az önce doğrulandı
+    clk.t += 3600
     assert (await c.check("oasis", "available")).status == "available"
     assert s.calls == []
-    assert (await c.check("oasis", "available")).status == "held"  # 3. kontrolde L2: artık askıda
+    clk.t += 6 * 3600
+    assert (await c.check("oasis", "available")).status == "held"  # L2: artık askıda
+    assert "oasis" not in c._avail_l2_at
 
 
 async def test_available_reverify_waits_for_spare_budget():
@@ -276,12 +279,21 @@ async def test_available_reverify_waits_for_spare_budget():
     s = FakeSignup({"oasis": "success"})
     b = SlidingBudget(4, 1800, clock=clk)
     c = LayeredChecker(FakeProbe(), s, b, clock=clk)
-    c.reverify_every = 2
+    c._avail_l2_at["oasis"] = clk.t - 7 * 3600  # vadesi geçmiş
     b.take(); b.take(); b.take()  # bütçenin çoğu yeni adlara gitmiş
-    for _ in range(4):
+    for _ in range(3):
         r = await c.check("oasis", "available")
         assert r.status == "available" and r.recheck_at is None
-    assert s.calls == []  # yeni adların doğrulamasına yer bırakıldı
-    clk.t += 1801  # bütçe boşaldı: sayaç kaybolmadan hemen yeniden doğrulanır
+    assert s.calls == []
+    clk.t += 1801  # bütçe boşaldı: hemen yeniden doğrulanır
     await c.check("oasis", "available")
     assert s.calls == ["oasis"]
+
+
+async def test_available_reverify_unexpected_answer_keeps_available():
+    clk = Clock()
+    s = FakeSignup({"oasis": "other", "__control__": "success"})
+    c = LayeredChecker(FakeProbe(), s, SlidingBudget(15, 1800, clock=clk), clock=clk)
+    c._avail_l2_at["oasis"] = clk.t - 7 * 3600
+    r = await c.check("oasis", "available")
+    assert r.status == "available"  # 'invalid' ile 1 yıllığına park edilmez

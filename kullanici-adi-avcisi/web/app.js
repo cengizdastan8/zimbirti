@@ -6,7 +6,7 @@ const LABEL = {
   unknown: "BEKLİYOR", confirming: "DOĞRULANIYOR",
 };
 const state = { tab: location.hash.replace("#", "") || "found", es: null, langs: [], paused: false,
-  lastMsg: 0, lastEventId: 0, baseId: 0, seen: new Set(), started: false, esOpens: 0, esRetry: 0, bootRetry: 0 };
+  lastMsg: 0, lastEventId: 0, baseId: 0, needBase: true, lastPollOk: 0, seen: new Set(), started: false, esOpens: 0, esRetry: 0, bootRetry: 0 };
 const FOUND_KINDS = new Set(["dropped", "available"]);
 const FOUND_LIMIT = 200; // /api/found varsayılan sınırı
 const TABS = ["found", "live", "watch", "langs", "connect"];
@@ -44,8 +44,8 @@ function chip(status) { return `<span class="chip ${esc(status)}">${esc(LABEL[st
 /* ---------- giriş ---------- */
 function showLogin(msg) {
   $("#login").hidden = false; $("#app").hidden = true; $("#offline").hidden = true;
-  $("#loginErr").hidden = !msg;
-  if (msg) $("#loginErr").textContent = msg;
+  if (msg) { $("#loginErr").textContent = msg; $("#loginErr").hidden = false; }
+  state.needBase = true; // yeniden girişte, çıkıştaki eski olaylar için uyarı verme
   if (state.es) { state.es.close(); state.es = null; }
 }
 $("#loginForm").addEventListener("submit", async (e) => {
@@ -56,7 +56,7 @@ $("#loginForm").addEventListener("submit", async (e) => {
     if (!r.ok) throw r.status;
     $("#login").hidden = true; $("#loginErr").hidden = true; boot();
   } catch (st) {
-    $("#loginErr").textContent = st === 429 ? "Çok fazla hatalı deneme. 15 dakika sonra tekrar dene." : "Şifre yanlış.";
+    $("#loginErr").textContent = st === 429 ? "Çok fazla hatalı deneme. Doğru şifreyle yine de giriş yapabilirsin." : "Şifre yanlış.";
     $("#loginErr").hidden = false;
   }
 });
@@ -274,7 +274,7 @@ function markSeen(id) {
   state.seen.add(id);
   if (state.seen.size > 500) state.seen.delete(state.seen.values().next().value);
 }
-function handleEvent(e, live) {
+function handleEvent(e, live, quiet) {
   // Tek bir "en son id" yerine görülen id kümesi: yakalama isteğiyle yarışan canlı olay, kaçanları atlatmasın
   if (e.id <= state.baseId || state.seen.has(e.id)) return false;
   markSeen(e.id);
@@ -289,7 +289,7 @@ function handleEvent(e, live) {
       $("#foundList").insertAdjacentHTML("afterbegin", foundRow({ ...r, langs, lang_names: r.lang_names || langs, watch: !!r.watch }, true));
       $("#foundEmpty").hidden = true;
     } else loadFoundSoon();
-    alertFound(e);
+    if (!quiet) alertFound(e);
   }
   return true;
 }
@@ -297,7 +297,20 @@ function handleEvent(e, live) {
 async function catchUp() {
   try {
     const ev = await api("/api/events?limit=50");
-    ev.slice().reverse().forEach((e) => handleEvent(e, false));
+    if (state.needBase) { // açılışta taban alınamadıysa: geçmiş olaylar için uyarı verme
+      state.baseId = Math.max(state.baseId, ...ev.map((e) => e.id), 0); state.needBase = false;
+      return true;
+    }
+    const found = [];
+    ev.slice().reverse().forEach((e) => { if (handleEvent(e, false, true) && FOUND_KINDS.has(e.kind)) found.push(e); });
+    // Kopukluk sırasında birden çok ad düştüyse tek tek değil, tek bildirimde göster
+    const last = new Map(found.map((e) => [e.username, e]));
+    ev.forEach((e) => { if (e.kind === "retaken" && last.has(e.username) && e.id > last.get(e.username).id) last.delete(e.username); });
+    if (last.size === 1) alertFound([...last.values()][0]);
+    else if (last.size > 1) {
+      [...last.values()].forEach((e) => alertFound(e, true));
+      toast(`${last.size} ad alınabilir: ` + [...last.keys()].map((u) => "@" + u).join(", "));
+    }
     return true;
   } catch { return false; }
 }
@@ -310,7 +323,7 @@ function connectStream() {
     if (state.esOpens++ > 0) { catchUp(); refreshState(); }
   };
   es.onerror = () => {
-    $("#live").classList.remove("on");
+    if (Date.now() - state.lastPollOk > 10000) $("#live").classList.remove("on"); // yoklama çalışıyorsa yeşil kalsın
     // HTTP hata kodu (ör. tünel 502) EventSource'u kalıcı kapatır: kendimiz yeniden açarız
     if (es.readyState === EventSource.CLOSED && state.es === es && !$("#app").hidden) {
       const wait = Math.min(30000, 2000 * 2 ** state.esRetry++);
@@ -348,8 +361,8 @@ document.addEventListener("visibilitychange", () => {
     if (streamDead()) connectStream(); else catchUp();
   }
 });
-function alertFound(e) {
-  toast(`@${e.username} ${e.kind === "dropped" ? "DÜŞTÜ" : "BOŞ"}!`);
+function alertFound(e, noToast) {
+  if (!noToast) toast(`@${e.username} ${e.kind === "dropped" ? "DÜŞTÜ" : "BOŞ"}!`);
   if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
   if ("Notification" in window && Notification.permission === "granted" && document.hidden) {
     const title = `@${e.username} alınabilir`, opts = { body: "Ad Avcısı", tag: e.username, data: { url: "/#found" } };
@@ -364,8 +377,9 @@ function alertFound(e) {
    kalırsa 5 sn'de bir sorarak devam ederiz. Nokta yalnızca sunucu gerçekten cevap verirse yeşil. */
 async function pollFallback() {
   if (Date.now() - state.lastMsg < 25000 || $("#app").hidden) return;
-  const ok = await refreshState();
-  $("#live").classList.toggle("on", ok && (await catchUp()));
+  const ok = (await refreshState()) && (await catchUp());
+  if (ok) state.lastPollOk = Date.now();
+  $("#live").classList.toggle("on", ok);
 }
 
 /* ---------- açılış ---------- */
@@ -391,8 +405,8 @@ async function boot() {
   setTab(TABS.includes(state.tab) ? state.tab : "found");
   try {
     const ev = await api("/api/events?limit=1");
-    // açılıştan önceki olaylar için uyarı verme (yalnızca ilk açılışta)
-    if (ev.length && !state.started) state.baseId = ev[0].id;
+    // açılıştan (veya yeniden girişten) önceki olaylar için uyarı verme
+    if (state.needBase) { state.baseId = ev.length ? ev[0].id : 0; state.needBase = false; }
     if (ev.length) state.lastEventId = Math.max(state.lastEventId, ev[0].id);
   } catch {}
   state.lastMsg = Date.now();
