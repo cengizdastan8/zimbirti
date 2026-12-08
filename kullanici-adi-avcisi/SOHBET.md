@@ -88,3 +88,27 @@ Kaynaklar:
 - [user-scanner (GitHub)](https://github.com/Riicx/user-scanner)
 - [instagram_checker (GitHub)](https://www.github.com/alanbaumgartner/instagram_checker)
 - Ayrıntılı araştırma ve kaynak listesi: `docs/ARASTIRMA.md`
+
+## 3. Kullanıcı
+
+Bitti mi hazır mı
+
+## 4. Asistan
+
+Evet, bitti. Kodun hepsi repoya gönderildi, son kontrolde 51 testin hepsi yine geçti. Eksik iş yok.
+
+Senin yapacağın tek şey kendi bilgisayarında çalıştırıp gerçek Instagram'la denemek. Buradan Instagram'a bağlanmama izin verilmediği için bu denemeyi ben yapamadım.
+
+1. Repodan `ccr-6d8fdb3b-iuomkh` dalını indir (GitHub'da dalı seç → Code → Download ZIP) ve `kullanici-adi-avcisi` klasörünü aç.
+2. Python 3.12'yi kur ("Add python.exe to PATH" kutusunu işaretle).
+3. `kurulum.bat`'a, sonra `baslat.bat`'a çift tıkla. Siyah pencerede çıkan adresi tarayıcıda aç.
+4. Telefona Play Store'dan **ntfy**'yi kur, paneldeki **Telefon** sekmesindeki QR kodu okut, **Test bildirimi gönder**'e bas. Bildirimi de buradan deneyemedim; telefonuna düşüyorsa hazırsın.
+
+İlk dakikalarda panelde "ALINMIŞ" satırları akmaya başlamalı (ör. sport, apple). Sürekli "kalibrasyon başarısız" ya da "hız sınırı" yazıyorsa bana yaz, birlikte bakarız.
+
+Not: güncel 2026 rehberleri de Instagram'ın kendi kontrolünü en güvenilir kaynak olarak gösteriyor. Uygulama da bu yüzden Instagram'ın kayıt formu kontrolünü kullanıyor.
+
+Kaynaklar:
+- [How to Check If Instagram Username Is Available: 5 Methods That Actually Work (2026)](https://instantdm.com/blog/how-to-check-if-instagram-username-is-available)
+- [How to Check If an Instagram Username Is Available (2026 Guide)](https://adaptlypost.com/en/blog/how-to-check-instagram-username-availability)
+- [Instagram Username Taken? How to Check + What to Do](https://post-bridge.com/blog/how-to-check-if-an-instagram-username-is-available)
