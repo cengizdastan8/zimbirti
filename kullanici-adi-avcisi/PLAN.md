@@ -87,3 +87,8 @@ bildirim** atan ve **telefondan canlı izlenebilen** bir uygulama.
   erteleme, zaman kritik adlar (2. doğrulama) kuyruğun önüne, "bekletilen" ad boşalınca "düştü"
   sayılır, Playwright sayfa/tarayıcı çökmesine dayanıklılık + bütçe iadesi, bildirimin yalnızca
   başarılı gönderimde sayılması.
+- 2026-12-08 (Adım 6, panel): Arayüz incelemesi + 3 tur gerçek tarayıcıyla (sahte Instagram'a karşı)
+  doğrulama: kopukluk sonrası kaçan olayların getirilmesi, tünel 502'sinde çevrimdışı ekran ve
+  kendiliğinden yeniden bağlanma, bulunan listesinin senkronu, Android'de servis çalışanı bildirimi,
+  44px dokunma hedefleri, 429'da giriş ekranı, toplu düşüşte tek bildirim. Boş adlar ~6 saatte bir
+  (yalnızca L2 bütçesi boşken) kayıt formuyla yeniden doğrulanır; boş → askıda olayı "GİTTİ".
