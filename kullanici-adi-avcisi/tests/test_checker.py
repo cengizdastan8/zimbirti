@@ -297,3 +297,15 @@ async def test_available_reverify_unexpected_answer_keeps_available():
     c._avail_l2_at["oasis"] = clk.t - 7 * 3600
     r = await c.check("oasis", "available")
     assert r.status == "available"  # 'invalid' ile 1 yıllığına park edilmez
+
+
+async def test_avail_schedule_survives_transient_errors_and_stamps_l2():
+    clk = Clock()
+    s = FakeSignup({"oasis": "success"})
+    probe = FakeProbe()
+    c = LayeredChecker(probe, s, SlidingBudget(15, 1800, clock=clk), double_confirm=False, clock=clk)
+    assert (await c.check("oasis", "no_profile")).status == "available"
+    assert c._avail_l2_at["oasis"] == clk.t  # L2 ile doğrulanınca damgalanır
+    probe.status = "rate_limited"
+    await c.check("oasis", "available")
+    assert c._avail_l2_at["oasis"] == clk.t  # geçici limit takvimi silmez

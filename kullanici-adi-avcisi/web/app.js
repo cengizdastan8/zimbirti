@@ -6,7 +6,7 @@ const LABEL = {
   unknown: "BEKLİYOR", confirming: "DOĞRULANIYOR",
 };
 const state = { tab: location.hash.replace("#", "") || "found", es: null, langs: [], paused: false,
-  lastMsg: 0, lastEventId: 0, baseId: 0, needBase: true, lastPollOk: 0, seen: new Set(), started: false, esOpens: 0, esRetry: 0, bootRetry: 0 };
+  lastMsg: 0, lastEventId: 0, alertSince: null, lastPollOk: 0, seen: new Set(), started: false, esOpens: 0, esRetry: 0, bootRetry: 0 };
 const FOUND_KINDS = new Set(["dropped", "available"]);
 const FOUND_LIMIT = 200; // /api/found varsayılan sınırı
 const TABS = ["found", "live", "watch", "langs", "connect"];
@@ -45,7 +45,7 @@ function chip(status) { return `<span class="chip ${esc(status)}">${esc(LABEL[st
 function showLogin(msg) {
   $("#login").hidden = false; $("#app").hidden = true; $("#offline").hidden = true;
   if (msg) { $("#loginErr").textContent = msg; $("#loginErr").hidden = false; }
-  state.needBase = true; // yeniden girişte, çıkıştaki eski olaylar için uyarı verme
+  state.alertSince = null; // yeniden girişte, çıkışta kalan eski olaylar için uyarı verme
   if (state.es) { state.es.close(); state.es = null; }
 }
 $("#loginForm").addEventListener("submit", async (e) => {
@@ -67,11 +67,12 @@ function setTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
   history.replaceState(null, "", "#" + name);
-  if (name === "found") loadFound();
-  if (name === "live") loadEvents();
-  if (name === "watch") loadWatch();
-  if (name === "langs") loadLangs();
-  if (name === "connect") loadConnect();
+  const ignore = () => {}; // 401 -> giriş ekranı zaten açılır
+  if (name === "found") loadFound().catch(ignore);
+  if (name === "live") loadEvents().catch(ignore);
+  if (name === "watch") loadWatch().catch(ignore);
+  if (name === "langs") loadLangs().catch(ignore);
+  if (name === "connect") loadConnect().catch(ignore);
 }
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
 // Bildirime dokununca servis çalışanı adresi /#found yapar: sekmeyi de değiştir
@@ -270,13 +271,16 @@ function insertEventRow(e) {
   if (after) after.insertAdjacentHTML("beforebegin", eventRow(e));
   else ul.insertAdjacentHTML("beforeend", eventRow(e));
 }
+// Uyarı yalnızca panel açıldıktan (veya yeniden girişten) sonra olan olaylar için; sınır sunucu
+// saatinden alınır (telefon saati farklı olabilir). Eski olaylar listeye yine eklenir.
+function isFresh(e) { return state.alertSince !== null && (e.ts || 0) >= state.alertSince - 2; }
 function markSeen(id) {
   state.seen.add(id);
   if (state.seen.size > 500) state.seen.delete(state.seen.values().next().value);
 }
 function handleEvent(e, live, quiet) {
   // Tek bir "en son id" yerine görülen id kümesi: yakalama isteğiyle yarışan canlı olay, kaçanları atlatmasın
-  if (e.id <= state.baseId || state.seen.has(e.id)) return false;
+  if (state.seen.has(e.id)) return false;
   markSeen(e.id);
   state.lastEventId = Math.max(state.lastEventId, e.id);
   insertEventRow(e);
@@ -289,7 +293,7 @@ function handleEvent(e, live, quiet) {
       $("#foundList").insertAdjacentHTML("afterbegin", foundRow({ ...r, langs, lang_names: r.lang_names || langs, watch: !!r.watch }, true));
       $("#foundEmpty").hidden = true;
     } else loadFoundSoon();
-    if (!quiet) alertFound(e);
+    if (!quiet && isFresh(e)) alertFound(e);
   }
   return true;
 }
@@ -297,12 +301,8 @@ function handleEvent(e, live, quiet) {
 async function catchUp() {
   try {
     const ev = await api("/api/events?limit=50");
-    if (state.needBase) { // açılışta taban alınamadıysa: geçmiş olaylar için uyarı verme
-      state.baseId = Math.max(state.baseId, ...ev.map((e) => e.id), 0); state.needBase = false;
-      return true;
-    }
     const found = [];
-    ev.slice().reverse().forEach((e) => { if (handleEvent(e, false, true) && FOUND_KINDS.has(e.kind)) found.push(e); });
+    ev.slice().reverse().forEach((e) => { if (handleEvent(e, false, true) && FOUND_KINDS.has(e.kind) && isFresh(e)) found.push(e); });
     // Kopukluk sırasında birden çok ad düştüyse tek tek değil, tek bildirimde göster
     const last = new Map(found.map((e) => [e.username, e]));
     ev.forEach((e) => { if (e.kind === "retaken" && last.has(e.username) && e.id > last.get(e.username).id) last.delete(e.username); });
@@ -319,11 +319,12 @@ function connectStream() {
   const es = new EventSource("/api/stream");
   state.es = es;
   es.onopen = () => {
-    state.lastMsg = Date.now(); state.esRetry = 0; $("#live").classList.add("on");
+    state.lastMsg = Date.now(); state.esRetry = 0; state.lastPollOk = 0; $("#live").classList.add("on");
     if (state.esOpens++ > 0) { catchUp(); refreshState(); }
   };
   es.onerror = () => {
     if (Date.now() - state.lastPollOk > 10000) $("#live").classList.remove("on"); // yoklama çalışıyorsa yeşil kalsın
+    state.lastMsg = 0; // akış koptu: yoklama yedeği 25 sn beklemeden bir sonraki turda başlasın
     // HTTP hata kodu (ör. tünel 502) EventSource'u kalıcı kapatır: kendimiz yeniden açarız
     if (es.readyState === EventSource.CLOSED && state.es === es && !$("#app").hidden) {
       const wait = Math.min(30000, 2000 * 2 ** state.esRetry++);
@@ -348,6 +349,7 @@ async function reopenStream(es) {
   if (state.es !== es || $("#app").hidden) return;
   try { await api("/api/state"); }
   catch (err) {
+    $("#live").classList.remove("on"); state.lastPollOk = 0;
     if (err.message !== "401" && err.message !== "429")
       setTimeout(() => reopenStream(es), Math.min(30000, 2000 * 2 ** state.esRetry++));
     return;
@@ -390,6 +392,7 @@ async function boot() {
   try {
     const s = await api("/api/state");
     $("#offline").hidden = true; $("#app").hidden = false; $("#login").hidden = true;
+    if (state.alertSince === null) state.alertSince = s.now || Date.now() / 1000;
     renderState(s); renderRecent(s.recent || []);
   } catch (err) {
     if (err.message === "401" || err.message === "429") return; // giriş ekranı gösterildi
@@ -405,8 +408,6 @@ async function boot() {
   setTab(TABS.includes(state.tab) ? state.tab : "found");
   try {
     const ev = await api("/api/events?limit=1");
-    // açılıştan (veya yeniden girişten) önceki olaylar için uyarı verme
-    if (state.needBase) { state.baseId = ev.length ? ev[0].id : 0; state.needBase = false; }
     if (ev.length) state.lastEventId = Math.max(state.lastEventId, ev[0].id);
   } catch {}
   state.lastMsg = Date.now();

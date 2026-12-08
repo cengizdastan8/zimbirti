@@ -138,6 +138,7 @@ def create_app(engine: Engine, cfg, *, start_engine: bool = True, extra_tasks=()
     async def state():
         s = engine.db.stats()
         return {"engine": engine.state(), "stats": s, "recent": list(engine.recent)[:30],
+                "now": time.time(),  # panel: "açılıştan önceki olaylar için uyarı verme" sınırı
                 "notify": {"ntfy": bool(cfg.ntfy.topic), "telegram": bool(cfg.telegram.token)}}
 
     @app.get("/api/found", dependencies=[Depends(auth)])

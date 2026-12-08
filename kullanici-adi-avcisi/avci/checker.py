@@ -536,8 +536,11 @@ class LayeredChecker:
 
     async def check(self, username: str, prev_status: str | None = None) -> CheckResult:
         res = await self._check(username, prev_status)
-        if res.status != "available":
-            self._avail_l2_at.pop(username, None)
+        if res.status == "available":
+            if res.layer == "L2":  # az önce kayıt formuyla doğrulandı: yeniden doğrulama saati buradan
+                self._avail_l2_at[username] = self.clock()
+        elif res.status in ("taken", "held", "invalid", "no_profile", "confirming"):
+            self._avail_l2_at.pop(username, None)  # geçici hata/limit takvimi bozmaz
         return res
 
     async def _check(self, username: str, prev_status: str | None) -> CheckResult:
