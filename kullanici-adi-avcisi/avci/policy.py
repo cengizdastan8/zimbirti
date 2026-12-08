@@ -62,7 +62,7 @@ def classify_transition(old: str | None, new: str, ever_taken: bool = False) -> 
     - 'dropped'   : önceden alınmış/askıdaydı, şimdi BOŞ (kayıt doğrulaması geçti) -> acil bildirim
     - 'available' : hiç alınmış görülmedi ve boş                                -> bildirim
     - 'released'  : alınmıştı, artık profil yok (doğrulama bekliyor / askıda)
-    - 'retaken'   : boştu, biri kaptı
+    - 'retaken'   : boştu, artık alınamıyor (biri kaptı ya da askıya alındı / rezerve edildi)
     """
     if new == old:
         return None
@@ -70,6 +70,6 @@ def classify_transition(old: str | None, new: str, ever_taken: bool = False) -> 
         return "dropped" if (ever_taken or old in ("taken", "held")) else "available"
     if new in ("held", "no_profile", "confirming") and old == "taken":
         return "released"
-    if new == "taken" and old == "available":
+    if new in ("taken", "held") and old == "available":
         return "retaken"
     return None

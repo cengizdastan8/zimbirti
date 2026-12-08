@@ -53,6 +53,7 @@ def test_policy_intervals_and_transitions():
     assert classify_transition("confirming", "available", ever_taken=False) == "available"
     assert classify_transition("taken", "no_profile") == "released"
     assert classify_transition("available", "taken") == "retaken"
+    assert classify_transition("available", "held") == "retaken"
     assert classify_transition("taken", "taken") is None
     assert classify_transition(None, "taken") is None
 

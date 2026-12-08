@@ -2,7 +2,7 @@
 const $ = (s) => document.querySelector(s);
 const LABEL = {
   available: "BOŞ", dropped: "DÜŞTÜ", held: "ASKIDA", released: "SERBEST?", no_profile: "PROFİL YOK",
-  taken: "ALINMIŞ", retaken: "KAPILDI", rate_limited: "LİMİT", error: "HATA", invalid: "GEÇERSİZ",
+  taken: "ALINMIŞ", retaken: "GİTTİ", rate_limited: "LİMİT", error: "HATA", invalid: "GEÇERSİZ",
   unknown: "BEKLİYOR", confirming: "DOĞRULANIYOR",
 };
 const state = { tab: location.hash.replace("#", "") || "found", es: null, langs: [], paused: false,
@@ -44,7 +44,8 @@ function chip(status) { return `<span class="chip ${esc(status)}">${esc(LABEL[st
 /* ---------- giriş ---------- */
 function showLogin(msg) {
   $("#login").hidden = false; $("#app").hidden = true; $("#offline").hidden = true;
-  if (msg) { $("#loginErr").textContent = msg; $("#loginErr").hidden = false; }
+  $("#loginErr").hidden = !msg;
+  if (msg) $("#loginErr").textContent = msg;
   if (state.es) { state.es.close(); state.es = null; }
 }
 $("#loginForm").addEventListener("submit", async (e) => {
@@ -52,9 +53,12 @@ $("#loginForm").addEventListener("submit", async (e) => {
   try {
     const r = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ token: $("#loginToken").value.trim() }) });
-    if (!r.ok) throw 0;
-    $("#login").hidden = true; boot();
-  } catch { $("#loginErr").textContent = "Şifre yanlış."; $("#loginErr").hidden = false; }
+    if (!r.ok) throw r.status;
+    $("#login").hidden = true; $("#loginErr").hidden = true; boot();
+  } catch (st) {
+    $("#loginErr").textContent = st === 429 ? "Çok fazla hatalı deneme. 15 dakika sonra tekrar dene." : "Şifre yanlış.";
+    $("#loginErr").hidden = false;
+  }
 });
 
 /* ---------- sekmeler ---------- */
@@ -73,7 +77,9 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
 // Bildirime dokununca servis çalışanı adresi /#found yapar: sekmeyi de değiştir
 window.addEventListener("hashchange", () => {
   const t = location.hash.slice(1);
-  if (TABS.includes(t) && t !== state.tab && !$("#app").hidden) setTab(t);
+  if (!TABS.includes(t) || t === state.tab) return;
+  if ($("#app").hidden) state.tab = t; // giriş/çevrimdışı ekranındayken: açılınca bu sekme gelsin
+  else setTab(t);
 });
 
 /* ---------- üst durum ---------- */
@@ -165,7 +171,7 @@ document.addEventListener("click", async (e) => {
 });
 
 /* ---------- canlı ---------- */
-const EVENT_TEXT = { dropped: "boşa düştü!", available: "boş bulundu", released: "hesap kalktı, doğrulanıyor", retaken: "biri kaptı" };
+const EVENT_TEXT = { dropped: "boşa düştü!", available: "boş bulundu", released: "hesap kalktı, doğrulanıyor", retaken: "artık alınamıyor" };
 function eventRow(e) {
   const sc = e.row ? `${e.row.score}/100` : "";
   return `<li class="crow" data-u="${esc(e.username)}" data-id="${Number(e.id) || 0}">${chip(e.kind)}<span class="n">@${esc(e.username)}</span><span class="t">${ago(e.ts)}</span>
@@ -256,6 +262,14 @@ $("#testNotify").addEventListener("click", async () => {
 
 /* ---------- canlı akış (SSE) ---------- */
 // Tek olay işleyici: canlı akış, yeniden bağlanınca yakalama ve yoklama yedeği hepsi bunu kullanır.
+// Olay listesini id'ye göre (yeniden eskiye) sıralı tut: yakalanan eski olaylar yeni olayların üstüne çıkmasın
+function insertEventRow(e) {
+  const id = Number(e.id) || 0, ul = $("#eventList");
+  if (ul.querySelector(`li[data-id="${id}"]`)) return;
+  const after = [...ul.children].find((li) => (Number(li.dataset.id) || 0) < id);
+  if (after) after.insertAdjacentHTML("beforebegin", eventRow(e));
+  else ul.insertAdjacentHTML("beforeend", eventRow(e));
+}
 function markSeen(id) {
   state.seen.add(id);
   if (state.seen.size > 500) state.seen.delete(state.seen.values().next().value);
@@ -265,7 +279,7 @@ function handleEvent(e, live) {
   if (e.id <= state.baseId || state.seen.has(e.id)) return false;
   markSeen(e.id);
   state.lastEventId = Math.max(state.lastEventId, e.id);
-  if (!$(`#eventList li[data-id="${Number(e.id) || 0}"]`)) $("#eventList").insertAdjacentHTML("afterbegin", eventRow(e));
+  insertEventRow(e);
   $("#eventEmpty").hidden = true;
   removeFoundRow(e.username); // aynı ad iki kez görünmesin; 'kapıldı' ise listeden çıksın
   if (FOUND_KINDS.has(e.kind)) {

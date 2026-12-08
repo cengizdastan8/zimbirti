@@ -269,3 +269,19 @@ async def test_available_is_reverified_with_l2_periodically():
     assert (await c.check("oasis", "available")).status == "available"
     assert s.calls == []
     assert (await c.check("oasis", "available")).status == "held"  # 3. kontrolde L2: artık askıda
+
+
+async def test_available_reverify_waits_for_spare_budget():
+    clk = Clock()
+    s = FakeSignup({"oasis": "success"})
+    b = SlidingBudget(4, 1800, clock=clk)
+    c = LayeredChecker(FakeProbe(), s, b, clock=clk)
+    c.reverify_every = 2
+    b.take(); b.take(); b.take()  # bütçenin çoğu yeni adlara gitmiş
+    for _ in range(4):
+        r = await c.check("oasis", "available")
+        assert r.status == "available" and r.recheck_at is None
+    assert s.calls == []  # yeni adların doğrulamasına yer bırakıldı
+    clk.t += 1801  # bütçe boşaldı: sayaç kaybolmadan hemen yeniden doğrulanır
+    await c.check("oasis", "available")
+    assert s.calls == ["oasis"]
