@@ -6,7 +6,8 @@ const LABEL = {
   unknown: "BEKLİYOR", confirming: "DOĞRULANIYOR",
 };
 const state = { tab: location.hash.replace("#", "") || "found", es: null, langs: [], paused: false,
-  lastMsg: 0, lastEventId: 0 };
+  lastMsg: 0, lastEventId: 0, started: false, esOpens: 0, esRetry: 0, bootRetry: 0 };
+const FOUND_KINDS = new Set(["dropped", "available"]);
 
 async function api(path, opts = {}) {
   const r = await fetch(path, {
@@ -38,7 +39,10 @@ function toast(msg) {
 function chip(status) { return `<span class="chip ${esc(status)}">${esc(LABEL[status] || status)}</span>`; }
 
 /* ---------- giriş ---------- */
-function showLogin() { $("#login").hidden = false; $("#app").hidden = true; if (state.es) state.es.close(); }
+function showLogin() {
+  $("#login").hidden = false; $("#app").hidden = true; $("#offline").hidden = true;
+  if (state.es) { state.es.close(); state.es = null; }
+}
 $("#loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
@@ -87,13 +91,23 @@ function applyEngine(eng) {
   else if (eng.limiter && eng.limiter.cooldown_left > 0)
     msg = `Instagram hız sınırı: ${Math.ceil(eng.limiter.cooldown_left / 60)} dk bekleniyor, sonra kendiliğinden devam eder.`;
   else if (eng.last_error) msg = eng.last_error;
-  ban.textContent = msg; ban.hidden = !msg;
+  if (ban.textContent !== msg || ban.hidden !== !msg) {
+    ban.textContent = msg; ban.hidden = !msg;
+    fixTabsTop(); // başlık yüksekliği değişti: sekmeler başlığın altında kalmasın
+  }
   const parts = [`Bu oturumda ${eng.session_checks} kontrol`, `${eng.rate_per_min}/dk`, `gecikme ${eng.limiter?.delay ?? "?"} sn`];
   if (l2) parts.push(`doğrulama ${l2.used}/${l2.limit}` + (l2.cooldown_left ? ` (bekleme ${Math.ceil(l2.cooldown_left / 60)} dk)` : ""));
   $("#engineInfo").textContent = parts.join(" · ");
 }
 async function refreshState() {
-  try { const s = await api("/api/state"); renderState(s); renderRecent(s.recent || []); } catch {}
+  if ($("#app").hidden) return false;
+  try {
+    const s = await api("/api/state"); renderState(s); renderRecent(s.recent || []);
+    const avail = (s.stats && s.stats.by_status && s.stats.by_status.available) || 0;
+    // Olay üretmeyen değişiklikler (boş -> askıda vb.) de listeye yansısın
+    if (state.tab === "found" && avail !== $("#foundList").children.length) loadFoundSoon();
+    return true;
+  } catch { return false; }
 }
 $("#pauseBtn").addEventListener("click", async () => {
   const eng = await api("/api/pause", { method: "POST", body: { paused: !state.paused } });
@@ -114,6 +128,12 @@ function foundRow(r, isNew) {
       <a class="btn small primary" data-act="open" href="https://www.instagram.com/accounts/edit/" target="_blank" rel="noopener" style="display:grid;place-items:center;text-decoration:none">Instagram'da al</a>
       <button class="star ${r.watch ? "on" : ""}" data-act="star" aria-label="İzle">★</button>
     </span></li>`;
+}
+let foundT;
+function loadFoundSoon() { clearTimeout(foundT); foundT = setTimeout(() => loadFound().catch(() => {}), 400); }
+function removeFoundRow(u) {
+  document.querySelectorAll("#foundList li[data-u]").forEach((li) => { if (li.dataset.u === u) li.remove(); });
+  $("#foundEmpty").hidden = $("#foundList").children.length > 0;
 }
 async function loadFound() {
   const rows = await api("/api/found");
@@ -226,12 +246,48 @@ $("#testNotify").addEventListener("click", async () => {
 });
 
 /* ---------- canlı akış (SSE) ---------- */
+// Tek olay işleyici: canlı akış, yeniden bağlanınca yakalama ve yoklama yedeği hepsi bunu kullanır.
+function handleEvent(e, live) {
+  if (e.id <= state.lastEventId) return false;
+  state.lastEventId = e.id;
+  $("#eventList").insertAdjacentHTML("afterbegin", eventRow(e));
+  $("#eventEmpty").hidden = true;
+  removeFoundRow(e.username); // aynı ad iki kez görünmesin; 'kapıldı' ise listeden çıksın
+  if (FOUND_KINDS.has(e.kind)) {
+    if (live && e.row) {
+      const r = e.row;
+      const langs = (r.langs || "").split(",").filter(Boolean);
+      $("#foundList").insertAdjacentHTML("afterbegin", foundRow({ ...r, langs, lang_names: r.lang_names || langs, watch: !!r.watch }, true));
+      $("#foundEmpty").hidden = true;
+    } else loadFoundSoon();
+    alertFound(e);
+  }
+  return true;
+}
+// Kopan bağlantı sırasında kaçan olayları getir (telefonda Wi-Fi <-> 4G geçişleri sık olur)
+async function catchUp() {
+  try {
+    const ev = await api("/api/events?limit=50");
+    ev.filter((e) => e.id > state.lastEventId).reverse().forEach((e) => handleEvent(e, false));
+    return true;
+  } catch { return false; }
+}
 function connectStream() {
   if (state.es) state.es.close();
   const es = new EventSource("/api/stream");
   state.es = es;
-  es.onopen = () => { state.lastMsg = Date.now(); $("#live").classList.add("on"); };
-  es.onerror = () => $("#live").classList.remove("on");
+  es.onopen = () => {
+    state.lastMsg = Date.now(); state.esRetry = 0; $("#live").classList.add("on");
+    if (state.esOpens++ > 0) { catchUp(); refreshState(); }
+  };
+  es.onerror = () => {
+    $("#live").classList.remove("on");
+    // HTTP hata kodu (ör. tünel 502) EventSource'u kalıcı kapatır: kendimiz yeniden açarız
+    if (es.readyState === EventSource.CLOSED && state.es === es && !$("#app").hidden) {
+      const wait = Math.min(30000, 2000 * 2 ** state.esRetry++);
+      setTimeout(() => { if (state.es === es) connectStream(); }, wait);
+    }
+  };
   es.addEventListener("state", (m) => { state.lastMsg = Date.now(); $("#live").classList.add("on"); applyEngine(JSON.parse(m.data)); });
   es.addEventListener("check", (m) => {
     state.lastMsg = Date.now();
@@ -242,47 +298,34 @@ function connectStream() {
   });
   es.addEventListener("event", (m) => {
     state.lastMsg = Date.now();
-    const e = JSON.parse(m.data);
-    if (e.id <= state.lastEventId) return;
-    state.lastEventId = e.id;
-    $("#eventList").insertAdjacentHTML("afterbegin", eventRow(e));
-    $("#eventEmpty").hidden = true;
-    if (e.kind === "dropped" || e.kind === "available") {
-      const r = e.row;
-      const langs = (r.langs || "").split(",").filter(Boolean);
-      $("#foundList").insertAdjacentHTML("afterbegin", foundRow({ ...r, langs, lang_names: r.lang_names || langs, watch: !!r.watch }, true));
-      $("#foundEmpty").hidden = true;
-      alertFound(e);
-    }
-    refreshState();
+    if (handleEvent(JSON.parse(m.data), true)) refreshState();
   });
 }
+function streamDead() { return !state.es || state.es.readyState === EventSource.CLOSED; }
+window.addEventListener("online", () => { if (state.started && !$("#app").hidden && streamDead()) connectStream(); });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && state.started && !$("#app").hidden) {
+    if (streamDead()) connectStream(); else catchUp();
+  }
+});
 function alertFound(e) {
   toast(`@${e.username} ${e.kind === "dropped" ? "DÜŞTÜ" : "BOŞ"}!`);
   if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
   if ("Notification" in window && Notification.permission === "granted" && document.hidden) {
-    try { new Notification(`@${e.username} alınabilir`, { body: "Ad Avcısı", tag: e.username }); } catch {}
+    const title = `@${e.username} alınabilir`, opts = { body: "Ad Avcısı", tag: e.username, data: { url: "/#found" } };
+    // Android Chrome'da new Notification() yasak: servis çalışanı üzerinden göster
+    if (navigator.serviceWorker) navigator.serviceWorker.ready.then((r) => r.showNotification(title, opts)).catch(() => {});
+    else try { new Notification(title, opts); } catch {}
   }
 }
 
 /* ---------- yoklama yedeği ----------
    Cloudflare hızlı tüneli canlı akışı (SSE) resmi olarak desteklemiyor; akış 25 sn sessiz
-   kalırsa 5 sn'de bir sorarak devam ederiz. */
+   kalırsa 5 sn'de bir sorarak devam ederiz. Nokta yalnızca sunucu gerçekten cevap verirse yeşil. */
 async function pollFallback() {
   if (Date.now() - state.lastMsg < 25000 || $("#app").hidden) return;
-  $("#live").classList.toggle("on", true);
-  await refreshState();
-  try {
-    const ev = await api("/api/events?limit=20");
-    const fresh = ev.filter((e) => e.id > state.lastEventId).reverse();
-    for (const e of fresh) {
-      state.lastEventId = Math.max(state.lastEventId, e.id);
-      $("#eventList").insertAdjacentHTML("afterbegin", eventRow(e));
-      $("#eventEmpty").hidden = true;
-      if (e.kind === "dropped" || e.kind === "available") alertFound(e);
-    }
-    if (fresh.some((e) => e.kind === "dropped" || e.kind === "available") && state.tab === "found") loadFound();
-  } catch {}
+  const ok = await refreshState();
+  $("#live").classList.toggle("on", ok && (await catchUp()));
 }
 
 /* ---------- açılış ---------- */
@@ -290,20 +333,36 @@ function fixTabsTop() {
   document.documentElement.style.setProperty("--top-h", document.querySelector(".top").offsetHeight + "px");
 }
 async function boot() {
-  try { await api("/api/state").then((s) => { renderState(s); renderRecent(s.recent || []); }); }
-  catch { return; }
-  $("#app").hidden = false; $("#login").hidden = true;
-  fixTabsTop(); window.addEventListener("resize", fixTabsTop);
+  try {
+    const s = await api("/api/state");
+    $("#offline").hidden = true; $("#app").hidden = false; $("#login").hidden = true;
+    renderState(s); renderRecent(s.recent || []);
+  } catch (err) {
+    if (err.message === "401") return; // giriş ekranı gösterildi
+    // Bilgisayar kapalı / tünel 502 / telefon çevrimdışı: boş ekran yerine bilgi + otomatik tekrar
+    $("#app").hidden = true; $("#offline").hidden = false;
+    const wait = Math.min(30000, 3000 * 2 ** state.bootRetry++);
+    $("#offlineMsg").textContent = `Bilgisayara ulaşılamıyor (${err.message === "Failed to fetch" ? "bağlantı yok" : err.message}). ${Math.round(wait / 1000)} sn sonra tekrar denenecek.`;
+    clearTimeout(boot._t); boot._t = setTimeout(boot, wait);
+    return;
+  }
+  state.bootRetry = 0;
+  fixTabsTop();
   setTab(["found", "live", "watch", "langs", "connect"].includes(state.tab) ? state.tab : "found");
-  try { const ev = await api("/api/events?limit=1"); if (ev.length) state.lastEventId = ev[0].id; } catch {}
+  try { const ev = await api("/api/events?limit=1"); if (ev.length) state.lastEventId = Math.max(state.lastEventId, ev[0].id); } catch {}
   state.lastMsg = Date.now();
   connectStream();
+  if (state.started) return; // yeniden girişte zamanlayıcılar ikinci kez kurulmasın
+  state.started = true;
+  window.addEventListener("resize", fixTabsTop);
+  if (window.ResizeObserver) new ResizeObserver(fixTabsTop).observe(document.querySelector(".top"));
   setInterval(refreshState, 30000);
   setInterval(pollFallback, 5000);
   if ("Notification" in window && Notification.permission === "default") {
     document.addEventListener("click", () => Notification.requestPermission().catch(() => {}), { once: true });
   }
 }
+$("#offlineRetry").addEventListener("click", () => { state.bootRetry = 0; clearTimeout(boot._t); boot(); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 if (new URLSearchParams(location.search).get("giris") === "hata") $("#loginErr").hidden = false;
 boot();

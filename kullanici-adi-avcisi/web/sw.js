@@ -1,6 +1,6 @@
 // PWA servis çalışanı: uygulama kabuğunu önbelleğe alır (ana ekrana eklenebilmesi için).
 // API ve canlı akış asla önbelleğe alınmaz.
-const CACHE = "avci-v1";
+const CACHE = "avci-v2"; // kabuk değişince artır
 const SHELL = ["/", "/style.css", "/app.js", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -15,10 +15,19 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || url.pathname.startsWith("/api/") || url.pathname === "/login") return;
   // Önce ağ, olmazsa önbellek (bilgisayar kapalıyken de kabuk açılsın)
   e.respondWith(
-    fetch(e.request).then((r) => {
+    fetch(e.request, { cache: "no-cache" }).then((r) => {
       const copy = r.clone();
       if (r.ok) caches.open(CACHE).then((c) => c.put(e.request, copy));
       return r;
     }).catch(() => caches.match(e.request).then((m) => m || caches.match("/")))
   );
+});
+// Bildirime dokununca paneli öne getir / aç
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || "/#found";
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+    for (const c of list) if ("focus" in c) { c.navigate(url).catch(() => {}); return c.focus(); }
+    return self.clients.openWindow(url);
+  }));
 });

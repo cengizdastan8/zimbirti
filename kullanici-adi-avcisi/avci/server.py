@@ -267,7 +267,8 @@ def create_app(engine: Engine, cfg, *, start_engine: bool = True, extra_tasks=()
     @app.middleware("http")
     async def no_cache_html(request: Request, call_next):
         resp = await call_next(request)
-        if request.url.path in ("/", "/index.html", "/sw.js"):
+        # Kabuk dosyaları her zaman yeniden doğrulansın (eski app.js + yeni index.html karışmasın)
+        if not request.url.path.startswith("/api/") and "Cache-Control" not in resp.headers:
             resp.headers["Cache-Control"] = "no-cache"
         return resp
 
