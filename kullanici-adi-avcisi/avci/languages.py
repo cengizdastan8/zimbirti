@@ -1,0 +1,67 @@
+"""Dil kodu -> Türkçe ad ve hangi ülkeler/bölgeler için değerli olduğu."""
+from __future__ import annotations
+
+# kod: (Türkçe ad, bölgeler)
+LANGUAGES: dict[str, tuple[str, str]] = {
+    "en": ("İngilizce", "ABD, İngiltere, Kanada, Avustralya, tüm dünya"),
+    "fr": ("Fransızca", "Fransa, Belçika, Kanada, Batı/Orta Afrika"),
+    "es": ("İspanyolca", "İspanya, Meksika, Latin Amerika"),
+    "pt": ("Portekizce", "Brezilya, Portekiz, Angola, Mozambik"),
+    "de": ("Almanca", "Almanya, Avusturya, İsviçre"),
+    "it": ("İtalyanca", "İtalya"),
+    "nl": ("Felemenkçe", "Hollanda, Belçika"),
+    "tr": ("Türkçe", "Türkiye, KKTC, Azerbaycan"),
+    "ar": ("Arapça (MSA)", "Suudi Arabistan, Kuveyt, BAE, Katar, Mısır, Fas"),
+    "ar_gulf": ("Arapça - Körfez lehçesi", "Kuveyt, Suudi Arabistan, BAE, Katar, Bahreyn, Umman"),
+    "fa": ("Farsça", "İran, Afganistan"),
+    "ur": ("Urduca", "Pakistan"),
+    "hi": ("Hintçe", "Hindistan"),
+    "bn": ("Bengalce", "Bangladeş, Hindistan"),
+    "ta": ("Tamilce", "Hindistan, Sri Lanka"),
+    "zh": ("Çince (pinyin)", "Çin, Tayvan, Singapur"),
+    "ja": ("Japonca (romaji)", "Japonya"),
+    "ko": ("Korece", "Güney Kore"),
+    "ru": ("Rusça", "Rusya, Kazakistan, Orta Asya"),
+    "uk": ("Ukraynaca", "Ukrayna"),
+    "pl": ("Lehçe", "Polonya"),
+    "cs": ("Çekçe", "Çekya"),
+    "sk": ("Slovakça", "Slovakya"),
+    "ro": ("Romence", "Romanya, Moldova"),
+    "hu": ("Macarca", "Macaristan"),
+    "el": ("Yunanca", "Yunanistan, Kıbrıs"),
+    "bg": ("Bulgarca", "Bulgaristan"),
+    "mk": ("Makedonca", "Kuzey Makedonya"),
+    "sh": ("Sırp-Hırvatça", "Sırbistan, Hırvatistan, Bosna"),
+    "sl": ("Slovence", "Slovenya"),
+    "sv": ("İsveççe", "İsveç"),
+    "nb": ("Norveççe", "Norveç"),
+    "da": ("Danca", "Danimarka"),
+    "fi": ("Fince", "Finlandiya"),
+    "is": ("İzlandaca", "İzlanda"),
+    "lt": ("Litvanca", "Litvanya"),
+    "lv": ("Letonca", "Letonya"),
+    "ca": ("Katalanca", "Katalonya, Andorra"),
+    "he": ("İbranice", "İsrail"),
+    "id": ("Endonezce", "Endonezya"),
+    "ms": ("Malayca", "Malezya, Brunei"),
+    "vi": ("Vietnamca", "Vietnam"),
+    "fil": ("Filipince", "Filipinler"),
+    "th": ("Tayca", "Tayland"),
+    "sw": ("Svahili", "Kenya, Tanzanya, Uganda, Doğu Afrika"),
+    "ha": ("Hausa", "Nijerya, Nijer, Batı Afrika"),
+    "yo": ("Yoruba", "Nijerya, Benin"),
+    "ig": ("İgbo", "Nijerya"),
+    "zu": ("Zulu", "Güney Afrika"),
+    "xh": ("Xhosa", "Güney Afrika"),
+    "am": ("Amharca", "Etiyopya"),
+    "so": ("Somalice", "Somali, Cibuti, Etiyopya"),
+    "af": ("Afrikaanca", "Güney Afrika, Namibya"),
+    "ln": ("Lingala", "Kongo DC, Kongo"),
+    "wo": ("Volofça", "Senegal, Gambiya"),
+}
+# "Benim listem" listenin başında görünsün
+LANGUAGES = {"custom": ("Benim listem", "Kendi eklediğin kelimeler"), **LANGUAGES}
+
+
+def name_of(code: str) -> str:
+    return LANGUAGES.get(code, (code, ""))[0]

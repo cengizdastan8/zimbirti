@@ -1,0 +1,2 @@
+@AGENTS.md
+@YAPAY-ZEKA-ICIN.md

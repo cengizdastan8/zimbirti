@@ -1,0 +1,11 @@
+# Yalnızca kelime listelerini yeniden üretmek ve testler için
+-r requirements.txt
+wordfreq>=3.1
+pypinyin>=0.50
+cutlet>=0.5
+unidic-lite>=1.0
+korean-romanizer>=0.25
+pykakasi>=2.2
+pytest>=8
+pytest-asyncio>=0.23
+pillow>=10
